@@ -1,0 +1,8 @@
+*.zip
+node_modules/
+playwright-report/
+test-results/
+*.csv
+*.pdf
+*.txt
+.env*

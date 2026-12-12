@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://academiccalendars.romcmaster.ca; object-src 'none'; base-uri 'none'">
+  <title>McMaster Course Planner</title>
+  <link rel="stylesheet" href="planner.css">
+  <script src="catalog.js" defer></script>
+  <script src="program.js" defer></script>
+  <script src="localize.js" defer></script>
+  <script src="engine.js" defer></script>
+  <script src="pathways.js" defer></script>
+  <script src="course-impact.js" defer></script>
+  <script src="planner-state.js" defer></script>
+  <script src="timetable.js" defer></script>
+  <script src="progress.js" defer></script>
+  <script src="calendar-index.js" defer></script>
+  <script src="calendar.js" defer></script>
+  <script src="workflow.js" defer></script>
+  <script src="planner.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="header">
+      <div>
+        <p class="program" id="header-program">McMaster</p>
+        <h1>选课助手</h1>
+      </div>
+      <a class="official" href="https://mytimetable.mcmaster.ca/criteria.jsp" target="_blank" rel="noreferrer">MyTimetable ↗</a>
+    </header>
+
+  <div id="context" class="context" role="status"></div>
+    <nav class="navigation" aria-label="规划页面">
+      <div class="nav-pages">
+        <button type="button" class="secondary" data-page="program" aria-pressed="true">专业与毕业要求</button>
+        <button type="button" class="secondary" data-page="courses" aria-pressed="false">课程与排课</button>
+      </div>
+      <label class="language-field"><span>界面语言</span>
+        <select id="locale">
+          <option value="en">English</option>
+          <option value="zh-CN">简体中文</option>
+          <option value="fr">Français</option>
+        </select>
+      </label>
+    </nav>
+    <button id="show-guide" class="secondary guide-trigger" type="button">使用指南</button>
+    <section id="program-page" aria-label="专业与毕业要求">
+      <div class="field program-search">
+        <label for="entry-year">① 进入专业的年份</label>
+        <select id="entry-year"><option value="">选择起始年</option></select>
+        <small>直接录取就填进入该专业的年份。大一读大类、大二分流的同学填进入 Level II 专业的年份。请核对学院例外。</small>
+        <label for="program-search">② 查找专业</label>
+        <input id="program-search" type="search" placeholder="按专业名称、方向或学位查找" autocomplete="off" aria-controls="program-results">
+        <div id="program-results" class="program-results" aria-live="polite" hidden></div>
+        <p id="program-selected" class="source"></p>
+        <button id="apply-calendar" type="button" class="primary" disabled>使用该学年的毕业要求</button>
+        <p id="calendar-feedback" role="status" class="feedback"></p>
+        <p id="year-warning" role="status" class="plan-alert" hidden></p>
+        <div id="rule-preview" class="rule-preview" hidden></div>
+        <small>可以直接在本机规划。个人审核报告与正式注册请在 Mosaic 中查阅和办理。</small>
+      </div>
+      <div id="degree-panel" hidden>
+      <div class="section-heading">
+        <h2>专业课程要求</h2>
+        <button id="settings-button" class="secondary" type="button">编辑资料</button>
+      </div>
+      <div id="degree-scope" class="context" role="status"></div>
+      <div id="progress" class="progress-grid"></div>
+      <ul id="archive-notes" class="archive-notes" hidden></ul>
+      <section id="degree-scenario" class="degree-scenario" aria-labelledby="degree-scenario-title" hidden>
+        <h2 id="degree-scenario-title">待核对的毕业方案</h2>
+        <div id="degree-scenario-content"></div>
+      </section>
+      <section aria-labelledby="milestone-heading" class="milestones">
+        <div class="section-heading"><h2 id="milestone-heading">论文、实习与其他毕业条件</h2></div>
+        <div id="credit-summary" class="context"></div>
+        <div id="milestone-list"></div>
+      </section>
+      <details id="settings" class="settings">
+      <summary>适用校历与已修进度</summary>
+      <form id="profile-form">
+        <div class="field">
+          <label for="profile">毕业规则版本</label>
+          <select id="profile">
+            <option value="demo">体验模式 · 模拟成绩与课表</option>
+            <option value="2024-25">2024–2025 校历 · 我已确认适用</option>
+            <option value="2025-26">2025–2026 校历 · 我已确认适用</option>
+            <option value="2026-27">2026–2027</option>
+            <option value="report">校历或审核报告</option>
+          </select>
+          <small>按进入专业时适用的校历选择。明确适用于你的修订，以学校审核报告为准。</small>
+        </div>
+        <div id="report-fields" class="fields" hidden>
+          <label for="report-cohort">此专业适用的毕业校历年份</label>
+          <input id="report-cohort" type="text" placeholder="2024–2025" maxlength="12">
+          <label for="report-version">规则来源或审核日期（可选）</label>
+          <input id="report-version" type="text" placeholder="例如 Mosaic Advisement Report，2026-12-03 核对" maxlength="100">
+          <label class="checkline"><input id="full-rules" type="checkbox"> 这是完整校历要求，计入已修课程。若录入的是审核报告里的剩余要求，请取消勾选。</label>
+          <label for="report-groups">毕业要求清单</label>
+          <small>填写完整要求时用目标学分。若按审核报告输入剩余要求，请填写余额。</small>
+          <textarea id="report-groups" rows="4" placeholder="Core Course List | Core | 6 | EXAMPLE 3A03, EXAMPLE 3B03&#10;One of | Required | 3 | EXAMPLE 2A03, EXAMPLE 2B03"></textarea>
+          <small>每行填「要求名称 | 必修/Core/限选 | 剩余 units | 候选」。候选可用 ANY、LEVEL:2-5 或 SUBJECTS:ENGLISH,HUMAN; LEVEL:2-5，再用 ; EXCEPT: 指定排除的课号。可加第 5 栏 audit（总量）或 cap（上限），此时填校方目标值。</small>
+        </div>
+        <div class="field">
+          <label for="course-file">导入已修课清单（本机处理）</label>
+          <input type="file" id="course-file" accept=".txt,.csv,text/plain,text/csv">
+          <small>TXT 只列已修完课号。CSV 表头可用 Course,Units,Status。先检查预览，确认后在下方保存。</small>
+          <p id="file-feedback" role="status" class="feedback"></p>
+          <label for="completed">已完成课号</label>
+          <textarea id="completed" rows="2" placeholder="ENGLISH 1F03, ECON 1B03"></textarea>
+          <small>仅填已经取得学分的整门课。A/B 两部分都完成后再填整门课号。</small>
+        </div>
+        <div class="field">
+          <label for="credits">每门课程的官方学分</label>
+          <textarea id="credits" rows="3" placeholder="NURSING 4K10 | 10&#10;EXAMPLE 701 | 3&#10;SGS 101 | 0"></textarea>
+          <small>本科课程通常可从课号读取学分。研究生课程或例外可按官方记录填写「课号 | units」，非学分课填 0。</small>
+        </div>
+        <div class="field">
+          <label for="milestones">其他毕业事项与已认定学分</label>
+          <textarea id="milestones" rows="4" placeholder="Thesis defence | thesis | pending&#10;Approved external credit | transfer | approved | 3&#10;Clinical placement | placement | planned | 0 | NURSING 4K10"></textarea>
+          <small>每行填「事项 | 类型 | 状态 | 已认定 units | 对应课号」。状态用 pending、planned、completed 或 approved。只有校方已认定且未挂在课号下的学分填正数。</small>
+        </div>
+        <button type="submit" class="primary">保存毕业规则与进度</button>
+        <a class="source" href="https://undergraduate.science.mcmaster.ca/current-students/enrollment-information/advisement-report/" target="_blank" rel="noreferrer">学校的 Advisement Report 指南 ↗</a>
+        <p id="profile-feedback" class="feedback" role="status"></p>
+      </form>
+      </details>
+      <button type="button" class="primary" id="plan-courses">③ 按学期选课</button>
+      </div>
+    </section>
+
+    <section id="courses-page" class="courses" aria-labelledby="courses-heading" hidden>
+      <div class="section-heading course-heading">
+        <h2 id="courses-heading">课程建议</h2>
+        <label class="field term-field" for="term"><span>学期</span><select id="term"></select></label>
+      </div>
+      <div id="term-scope" class="context" role="status"></div>
+      <p class="term-hint">按上课日期选择。1–4 月 Winter，5–6 月 Spring，7–8 月 Summer，5–8 月也有跨段 Spring/Summer，9–12 月 Fall。请核对实际日期和开放注册时间。</p>
+      <details id="term-settings" class="settings">
+      <summary>导入学期课表与选课条件</summary>
+      <form id="term-form">
+        <div class="field">
+          <label for="edit-term">编辑的学期</label>
+          <input id="edit-term" type="text" placeholder="例如 Winter 2027" maxlength="60" required readonly>
+          <div class="import-tools">
+            <button id="new-term" class="secondary" type="button">新增学期</button>
+            <button id="cancel-term" class="secondary" type="button" hidden>返回当前学期</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="registered">该学期已注册的课及班次</label>
+          <textarea id="registered" rows="2" placeholder="EXAMPLE 3B03 | C01"></textarea>
+          <small>每行填课号和班次。也把它们的时间录入下面，才能对照检查冲突。</small>
+        </div>
+        <div class="field">
+          <label for="earlier">较早学期在修、还未拿到学分的课号</label>
+          <textarea id="earlier" rows="2" placeholder="EXAMPLE 3D03"></textarea>
+        </div>
+        <div class="field">
+          <label for="section-data">MyTimetable 班次快照</label>
+          <textarea id="section-data" rows="5" placeholder="EXAMPLE 3X03 | C01+T01 | Mon Wed 10:30-11:20; Fri 09:30-10:20 | open&#10;EXAMPLE 4A03 | C01 | TBA | unknown"></textarea>
+          <small>每行一组可同时选的班次。「课号 | 班次 | 时间 | 座位状态」。可用 TBA、ASYNC 或班次 NOT-OFFERED。短学期可加第 5 栏，如 2027-01-06..2027-04-09。</small>
+          <small>A/B 跨学期课程可在第 6 栏填 A 或 B。仅安排 A 部分时，整门课的学分先不计入。</small>
+          <div class="import-tools">
+            <a class="source" href="https://mytimetable.mcmaster.ca/criteria.jsp" target="_blank" rel="noreferrer">打开访客 MyTimetable ↗</a>
+            <button id="read-guest" class="secondary" type="button" hidden>读取访客课表的当前组合</button>
+          </div>
+          <small id="reader-hint">从学校公开课表复制班次；每次更新只改变这个学期的快照。</small>
+        </div>
+        <div class="field">
+          <label for="requisite-data">从当期校历补充选课条件</label>
+          <a id="course-calendar" class="source" target="_blank" rel="noreferrer"></a>
+          <textarea id="requisite-data" rows="4" placeholder="EXAMPLE 4A03 | EXAMPLE 3A03; EXAMPLE 3D03&#10;EXAMPLE 4P03 | | EXAMPLE 3A03 / EXAMPLE 3D03"></textarea>
+          <small>课号 | 须先完成 | 可以同修 | 必须同修 | 学分冲突 | yes（需批准）。分号表示都要满足，斜线表示满足一项。</small>
+        </div>
+        <button type="submit" class="primary">更新本学期快照</button>
+        <p id="term-feedback" class="feedback" role="status"></p>
+      </form>
+      </details>
+      <p id="blocked-plans" role="status" class="plan-alert" hidden></p>
+      <div class="toolbar">
+        <label class="field term-field" for="eligibility"><span>选课资格</span><select id="eligibility">
+          <option value="">全部状态</option><option value="eligible">可选</option><option value="conditional">有条件可选</option>
+          <option value="unknown">需核实</option><option value="blocked">不可选</option><option value="completed">已修完</option>
+        </select></label>
+        <label class="field term-field" for="requirement"><span>要求类型</span><select id="requirement">
+          <option value="">全部类型</option><option value="required">必修</option><option value="core">Core</option>
+          <option value="elective">限选</option><option value="other">其他课程</option>
+        </select></label>
+        <label class="search"><span class="sr-only">搜索课号或课名</span><input id="search" type="search" placeholder="搜索课号、课名或要求"></label>
+        <label class="field term-field" for="subject"><span>学科</span><select id="subject"></select></label>
+        <label class="toggle"><input id="only-plan" type="checkbox"> 只看已选</label>
+      </div>
+      <div id="course-list" aria-live="polite"></div>
+    </section>
+
+    <dialog id="guide" aria-labelledby="guide-title">
+      <form method="dialog">
+        <h2 id="guide-title">三步开始规划</h2>
+        <select id="guide-language" aria-label="界面语言"><option value="en">English</option><option value="zh-CN">简体中文</option><option value="fr">Français</option></select>
+        <ol>
+          <li>选择进入专业的年份。大一直接入读专业就用大一。若 2025 年读大类，2026 年分流进入 Level II，就选择 2026。</li>
+          <li>查找专业，核对校历和备注。可导入已修课。One of 是任选一门，6 units from 是从清单中累计修满 6 学分。</li>
+          <li>按实际授课学期导入班次和条件。添加或移除课程后，核对先修、同修及讲课、辅导、实验时间冲突。</li>
+        </ol>
+        <p>这是本机规划工具，不会在 Mosaic 注册课程。正式资格和毕业进度请向学校核对。</p>
+        <label class="checkline"><input id="dismiss-guide" type="checkbox"> 以后不再自动显示</label>
+        <button class="primary" type="submit">开始规划</button>
+      </form>
+    </dialog>
+
+    <dialog id="credit-dialog" aria-labelledby="credit-dialog-title">
+      <div class="credit-dialog-header">
+        <h2 id="credit-dialog-title"></h2>
+        <form method="dialog" class="credit-close"><button type="submit" class="secondary" autofocus>关闭</button></form>
+      </div>
+      <div id="credit-dialog-content"></div>
+      <div id="credit-dialog-actions" class="credit-dialog-actions"></div>
+    </dialog>
+
+    <footer>本机规划 · 正式资格、座位、学位审核与选退课以 McMaster 系统为准。</footer>
+  </main>
+</body>
+</html>

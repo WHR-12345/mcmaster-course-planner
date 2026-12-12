@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "McMaster Course Planner",
+  "version": "0.5.0",
+  "description": "Local course, program and graduation milestone planning for McMaster.",
+  "permissions": ["sidePanel", "activeTab", "scripting"],
+  "host_permissions": ["https://academiccalendars.romcmaster.ca/*"],
+  "action": {
+    "default_title": "Open McMaster Course Planner"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "planner.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src https://academiccalendars.romcmaster.ca;"
+  }
+}
