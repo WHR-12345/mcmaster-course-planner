@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" translate="no">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,6 +10,7 @@
   <script src="program.js" defer></script>
   <script src="localize.js" defer></script>
   <script src="engine.js" defer></script>
+  <script src="replan.js" defer></script>
   <script src="pathways.js" defer></script>
   <script src="course-impact.js" defer></script>
   <script src="planner-state.js" defer></script>
@@ -17,6 +18,8 @@
   <script src="progress.js" defer></script>
   <script src="calendar-index.js" defer></script>
   <script src="calendar-digests.js" defer></script>
+  <script src="published-data.js" defer></script>
+  <script src="official-fetch.js" defer></script>
   <script src="calendar.js" defer></script>
   <script src="online-pdf.js" defer></script>
   <script src="term-online.js" defer></script>
@@ -48,11 +51,16 @@
         </select>
       </label>
     </nav>
+    <aside id="file-access" class="web-note" hidden>
+      <span>本地文件无法联网核对校历。请打开网页版，或使用已安装的扩展。</span>
+      <a href="https://whr-12345.github.io/mcmaster-course-planner/" target="_blank" rel="noreferrer">打开联网版</a>
+    </aside>
     <div class="sync-bar">
       <button type="button" class="secondary" id="sync-now">立即同步</button>
       <button id="show-guide" class="secondary" type="button">使用指南</button>
       <span id="sync-summary" role="status"></span>
     </div>
+    <p id="web-version" class="web-note" hidden>学生独立开发的规划工具。网页支持手动录入课表，正式注册请使用 Mosaic。</p>
     <section id="program-page" aria-label="专业与毕业要求">
       <div class="field program-search">
         <label for="entry-year">① 进入专业的年份</label>
@@ -214,10 +222,11 @@
         <label for="guide-language">界面语言</label>
         <select id="guide-language" aria-label="界面语言"><option value="en">English</option><option value="zh-CN">简体中文</option><option value="fr">Français</option></select>
         <section class="sync-guide">
-          <strong>自动同步已开启</strong>
-          <p>打开时同步公开学期日期。选定专业和入系年份后，自动查询对应校历。可用「立即同步」重新检查。</p>
+          <strong id="sync-mode">自动同步已开启</strong>
+          <p id="sync-explainer">打开时同步公开学期日期。选定专业和入系年份后，自动查询对应校历。可用「立即同步」重新检查。</p>
           <div class="guide-status">
             <p id="guide-sync" role="status"></p>
+            <a id="guide-web" href="https://whr-12345.github.io/mcmaster-course-planner/" target="_blank" rel="noreferrer" hidden>打开联网版</a>
             <button id="guide-refresh" type="button" class="secondary">立即同步</button>
           </div>
         </section>

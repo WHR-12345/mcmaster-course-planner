@@ -7,6 +7,8 @@ const plannerCalendar = (() => {
   const snapshots = typeof plannerCalendarIndex !== "undefined" ? plannerCalendarIndex :
     (typeof require === "function" ? require("./calendar-index.js") : {});
   const pdf = {
+    2022: "https://registrar.mcmaster.ca/wp-content/uploads/2022/09/2022-2023_UG_Calendar-1.pdf",
+    2023: "https://registrar.mcmaster.ca/wp-content/uploads/2023/08/UGRD-2023-Calendar-PDF.pdf",
     2024: "https://registrar.mcmaster.ca/wp-content/uploads/2024/09/UGRD-Calendar-2024-2025-pdf-version-1.pdf",
     2025: "https://registrar.mcmaster.ca/wp-content/uploads/2025/06/ug-calendar-covers-web.pdf",
     2026: origin + "/mime/media/view/65/14891/ug-book-2026+pdf.pdf",
@@ -87,7 +89,7 @@ const plannerCalendar = (() => {
     const timer = setTimeout(() => controller.abort(), 7500);
     const entry = { loading:true, expires: Date.now() + 5 * 60 * 1000 };
     entry.result = (async () => {
-      const request = () => fetch(url, {
+      const request = () => (typeof plannerPublicFetch === "function" ? plannerPublicFetch : fetch)(url, {
         credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
         cache: "no-store", signal: controller.signal
       });
@@ -181,6 +183,10 @@ const plannerCalendar = (() => {
     const year = cohort(value);
     if (!year || !["undergraduate", "graduate"].includes(type)) return answer(year, "unavailable");
     const fallback = local(year, type);
+    if (typeof publishedData !== "undefined" && publishedData.enabled) {
+      if (fallback.offline) return fallback;
+      return answer(year,"unavailable",{source:type==="graduate"?graduateIndex:archives});
+    }
     let source = origin + "/", pdfSource = "", current = false, status = "unavailable";
     try {
       const all = editions(await read(source, refresh)).filter(p => p.type === type);
@@ -227,8 +233,8 @@ const plannerCalendar = (() => {
     if (!pdfSource) pdfSource = await registrarPdf(year, refresh);
     if (fallback.offline) return { ...fallback, pdfSource: pdfSource || fallback.pdfSource };
     if (pdfSource) return answer(year, "ok", { source: pdfSource, pdfSource });
-    if (status === "not-found" && Number(year.slice(0,4)) < 2024) status = "unavailable";
-    if (Number(year.slice(0,4)) < 2024) source = archives;
+    if (status === "not-found" && Number(year.slice(0,4)) < 2022) status = "unavailable";
+    if (Number(year.slice(0,4)) < 2022) source = archives;
     return answer(year, status, { source });
   }
   function describe(blocks) {
@@ -409,7 +415,7 @@ const plannerCalendar = (() => {
         const groups = verified && explicit ? result.groups : usePrior ? prior.groups : "";
         const page = Number.isInteger(result.page) && result.page > 0 ? result.page : usePrior ? prior.page : null;
         const pending = [...new Set([...(usePrior ? prior.pending : []), ...strings(result.pending)])];
-        extra = {clauses:strings(result.clauses),pending,verified,changed};
+        extra = {clauses:strings(result.clauses),pending,verified,changed,checkedAt:result.checkedAt};
         if (verified || changed) {
           return answer(year, changed && !groups ? "changed" : "review", { ...extra, method:"pdf", groups, pdfSource:source,
             source:source + (page ? "#page=" + page : ""), notes:[...new Set([review,...(usePrior?prior.notes:[]),...notes])] });

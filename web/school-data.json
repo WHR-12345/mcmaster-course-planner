@@ -1,0 +1,71 @@
+{
+  "dates": {
+    "status": "ok",
+    "source": "https://registrar.mcmaster.ca/dates-and-deadlines/",
+    "terms": [
+      {
+        "term": "Fall 2026",
+        "start": "2026-09-08",
+        "end": "2026-12-10",
+        "deadline": "2026-09-16",
+        "timetable": "2026-06-12"
+      },
+      {
+        "term": "Winter 2027",
+        "start": "2027-01-04",
+        "end": "2027-04-07",
+        "deadline": "2027-01-12",
+        "timetable": "2026-06-12"
+      },
+      {
+        "term": "Spring 2027",
+        "start": "2027-05-03",
+        "end": "2027-06-18",
+        "deadline": "2027-05-10",
+        "timetable": ""
+      },
+      {
+        "term": "Spring/Summer 2027",
+        "start": "2027-05-03",
+        "end": "2027-08-13",
+        "deadline": "2027-05-10",
+        "timetable": ""
+      },
+      {
+        "term": "Summer 2027",
+        "start": "2027-06-28",
+        "end": "2027-08-13",
+        "deadline": "2027-07-05",
+        "timetable": ""
+      }
+    ],
+    "checkedAt": "2026-12-12T22:49:23.220Z"
+  },
+  "calendars": {
+    "2022": {
+      "url": "https://registrar.mcmaster.ca/wp-content/uploads/2022/09/2022-2023_UG_Calendar-1.pdf",
+      "sha256": "c28df909a5d59884739cbd44884a6243641cf7e737d60da5c71a897ed5317b3a",
+      "checkedAt": "2026-12-12T22:49:23.384Z"
+    },
+    "2023": {
+      "url": "https://registrar.mcmaster.ca/wp-content/uploads/2023/08/UGRD-2023-Calendar-PDF.pdf",
+      "sha256": "a83fe963cf3aed4bdfdd8b8783346c830d8c050999346f5ddd7249411fe30ae1",
+      "checkedAt": "2026-12-12T22:49:23.557Z"
+    },
+    "2024": {
+      "url": "https://registrar.mcmaster.ca/wp-content/uploads/2024/09/UGRD-Calendar-2024-2025-pdf-version-1.pdf",
+      "sha256": "b9c5a7446c619fe184397d03cd19d8919fddc34536f1feade9a397dc63179f2b",
+      "checkedAt": "2026-12-12T22:49:23.739Z"
+    },
+    "2025": {
+      "url": "https://registrar.mcmaster.ca/wp-content/uploads/2025/06/ug-calendar-covers-web.pdf",
+      "sha256": "44d801f297a1a258c919d8d9fba283866613fdcda991680c320efc15f55cd7de",
+      "checkedAt": "2026-12-12T22:49:23.894Z"
+    },
+    "2026": {
+      "url": "https://academiccalendars.romcmaster.ca/mime/media/view/65/14891/ug-book-2026+pdf.pdf",
+      "sha256": "a58138ecdcbb919058f448ac11ca7b5ca47c02e9898f37508f83762d8a927ad0",
+      "checkedAt": "2026-12-12T22:49:24.327Z"
+    }
+  }
+}

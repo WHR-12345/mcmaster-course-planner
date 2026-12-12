@@ -26,7 +26,12 @@ test("clean profile, yearly lookup, progress and downstream revalidation",async 
     });
     page.on("pageerror",err=>{errors.push(err.message); console.error(err.message);});
     await page.route("https://**/*",request=>request.abort());
-    await page.goto(pathToFileURL(join(__dirname,"../extension/planner.html")).href);
+    await page.route("http://localhost/**",route=>{
+      const file=new URL(route.request().url()).pathname.slice(1);
+      return /^[a-z-]+\.(html|js|css)$/.test(file) ?
+        route.fulfill({path:join(__dirname,"../extension",file)}) : route.fulfill({status:503});
+    });
+    await page.goto("http://localhost/planner.html");
     const el=selector=>page.locator(selector);
     const click=id=>el(id).click();
     const set=(id,v)=>el(id).selectOption(v);
@@ -48,7 +53,8 @@ test("clean profile, yearly lookup, progress and downstream revalidation",async 
     await page.waitForFunction(()=>localStorage.getItem("mcmaster-planner-guide-v1")==="hide");
     await page.reload();
     assert.equal(await el("#guide").isVisible(),false);
-    assert.equal(await el("#locale").inputValue(),"zh-CN");
+    assert.equal(await el("#locale").inputValue(),"en");
+    await set("#locale","zh-CN");
     assert.equal(await el("#degree-panel").isVisible(),false);
     assert.equal(await el("#program-selected").innerText(),"");
     await checkSize();
@@ -92,13 +98,27 @@ test("clean profile, yearly lookup, progress and downstream revalidation",async 
     await page.waitForFunction(()=>document.querySelector("#section-data").value.includes("2X03"));
     assert.equal(await page.evaluate(()=>window.guestTest.reads),2);
     await page.evaluate(()=>{window.guestTest.url="https://example.org/";});
-    await term("Fall 2026","MATH 2X03 | C01+T01 | Mon 09:00-09:50; Fri 10:30-11:20 | open\nMATH 2C03 | C01+L01 | Mon 13:00-13:50; Fri 10:40-12:00 | open","MATH 2X03 |\nMATH 2C03 |");
+    await term("Fall 2026","MATH 2X03 | C01+T01 | Mon 09:00-09:50; Fri 10:30-11:20 | open\nMATH 2X03 | C01+T02 | Mon 09:00-09:50; Tue 10:30-11:20 | open\nMATH 2C03 | C01+L01 | Mon 13:00-13:50; Fri 10:40-12:00 | open","MATH 2X03 |\nMATH 2C03 |");
     assert.equal(await status("MATH 2X03"),"eligible");
     await add("MATH 2X03");
     assert.equal(await status("MATH 2C03"),"blocked");
     await set("#eligibility","eligible");
     assert.equal(await el(card("MATH 2C03")).count(),0);
     await set("#eligibility","");
+    await field("#search","MATH 2C03");
+    await click(card("MATH 2C03")+" .schedule-clashes summary");
+    assert.match(await el(card("MATH 2C03")+" .schedule-clashes").innerText(),/MATH 2X03 C01\+T01/);
+    await click('[data-replan="MATH 2C03"]');
+    await el("#credit-dialog[open]").waitFor();
+    assert.match(await el("#credit-dialog-content").innerText(),/C01\+T01 → C01\+T02/);
+    await page.keyboard.press("Escape");
+    assert.equal(await status("MATH 2C03"),"blocked");
+    await click('[data-replan="MATH 2C03"]');
+    await click("#credit-dialog-actions button.primary");
+    await field("#search","");
+    assert.equal(await el(card("MATH 2X03")+" select").inputValue(),"C01+T02");
+    assert.equal(await el("#blocked-plans").isVisible(),false);
+    await click(card("MATH 2C03")+' button[data-focus^="remove-"]');
     await term("Winter 2027","MATH 2XX3 | C01 | Mon 09:00-09:50 | open","MATH 2XX3 | MATH 2X03");
     assert.equal(await status("MATH 2XX3"),"conditional");
     await add("MATH 2XX3");
@@ -142,7 +162,23 @@ test("clean profile, yearly lookup, progress and downstream revalidation",async 
     await page.waitForFunction(()=>localStorage.getItem("mcmaster-planner-guide-v1")==="show");
     await page.reload();
     await el("#guide[open]").waitFor();
-    assert.equal(await el("#guide-language").inputValue(),"fr");
+    assert.equal(await el("#guide-language").inputValue(),"en");
+    assert.equal(await el("#guide-refresh").innerText(),"Sync now");
+    await page.evaluate(()=>{
+      const id="mcmaster-course-planner-v2";
+      const saved=JSON.parse(localStorage.getItem(id));
+      saved.language="zh-CN";
+      localStorage.setItem(id,JSON.stringify(saved));
+    });
+    await page.reload();
+    assert.equal(await el("#locale").inputValue(),"en");
+    assert.equal(await el("#guide-language").inputValue(),"en");
+    assert.match(await el("#degree-scope").innerText(),/2026–2027/);
+    assert.equal(await el("h1").innerText(),"Course Planner");
+    await page.goto(pathToFileURL(join(__dirname,"../extension/planner.html")).href);
+    assert.equal(await el("#guide-web").isVisible(),true);
+    assert.equal(await el("#guide-refresh").isVisible(),false);
+    assert.equal(await el("#locale").inputValue(),"en");
     await checkSize();
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}

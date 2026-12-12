@@ -115,7 +115,7 @@ try {
   }
   personal = profiles.get(activeProgram.id) || emptyPersonal();
   mode = personal.mode;
-  language = ["en", "zh-CN", "fr"].includes(saved?.language) ? saved.language : defaultLanguage;
+  // Language applies only to this open planner, even when loading a legacy profile.
 } catch {
   storageAvailable = false;
 }
@@ -128,7 +128,7 @@ function save() {
   try {
     if (activeProgram.id) profiles.set(activeProgram.id, personal);
     localStorage.setItem(dbKey, JSON.stringify({
-      mode, language, lookupYear: $("entry-year").value, activeProgram: activeProgram.id, selection: activeProgram, customPrograms, profiles: Object.fromEntries(profiles),
+      mode, lookupYear: $("entry-year").value, activeProgram: activeProgram.id, selection: activeProgram, customPrograms, profiles: Object.fromEntries(profiles),
     }));
     storageAvailable = true;
     return true;
@@ -361,16 +361,19 @@ function sourceLink(label, url) {
   return link;
 }
 
-function showCreditDialog(code, section) {
+function showCreditDialog(code, section, proposal = null) {
   const before = academicState();
   const { term, context } = before;
   const dialog = $("credit-dialog");
   const root = $("credit-dialog-content");
   const actions = $("credit-dialog-actions");
   const path = pathways.entries.get(code);
-  const plan = section ? new Map(context.planned).set(code, section) : context.planned;
+  const plan = proposal?.planned || (section ? new Map(context.planned).set(code, section) : context.planned);
   const scheduled = section ? academicState({ planned: plan }) : before;
   const impact = courseImpact.compare(code, before, scheduled);
+  const disrupted = proposal && [...scheduled.context.invalidByTerm].some(([name,codes]) =>
+    codes.some(peer=>!(before.context.invalidByTerm.get(name)||[]).includes(peer)));
+  const safe = !proposal || (!disrupted && [...plan.keys()].every(peer=>scheduled.viablePlans.has(peer)));
   const occupied = new Set([...before.occupied, ...before.options]);
   const incompatible = pathways.incompatibleWith(code, occupied, context.rules);
   const canExplore = !context.completed.has(code) && !scheduled.projectedCodes.has(code) &&
@@ -380,7 +383,18 @@ function showCreditDialog(code, section) {
   root.replaceChildren();
   actions.replaceChildren();
   root.append(html("p", "impact-units", impact.units === null ? t("学分待核对") : t("课程学分：{0} units", impact.units)));
-  if (section) root.append(html("p", "course-detail", t("当前班次 {0}。", section)));
+  if (proposal) {
+    $("credit-dialog-title").textContent=t("核对换班建议");
+    if (!safe) root.append(html("p","impact-warning",t("找不到不影响其他课程的换班方案。")));
+    for (const move of proposal.moves) {
+      const options = context.schedule.get(move.code) || [];
+      const next = options.find(item=>item.id===move.to);
+      root.append(html("p","replan-change",move.code+" · "+move.from+" → "+move.to+" · "+(next?.hours||"")));
+    }
+    const chosen=context.schedule.get(code)?.find(item=>item.id===section);
+    root.append(html("p","replan-change",code+" · "+section+" · "+(chosen?.hours||"")),
+      html("p","course-detail",t("只调整本地计划，已注册的班次保持不变。")));
+  } else if (section) root.append(html("p", "course-detail", t("当前班次 {0}。", section)));
   if (impact.eligibleGroups.length) {
     root.append(html("p", "", t("按所选专业与校历，可以用于：{0}。",
       impact.eligibleGroups.map(group => calendarText(group.title)).join(t("，")))));
@@ -425,15 +439,27 @@ function showCreditDialog(code, section) {
     const button = html("button", className, t(label));
     button.type = "button";
     button.addEventListener("click", () => {
-      commit();
+      if (commit() === false) return;
       if (mode !== "demo") save();
       dialog.close();
       render("credit", code);
     });
     actions.append(button);
   };
-  if (section) addAction("确认保存班次计划", "primary", () => { term.planned[code] = section; });
-  if (canExplore) {
+  if (section && proposal && safe) {
+    addAction("应用换班并保存计划","primary",()=>{
+      const current = academicState();
+      const check = plannerReplan.suggest(e,current.context,code);
+      if (current.term !== term || !check || JSON.stringify([...check.planned]) !== JSON.stringify([...plan])) {
+        root.prepend(html("p","impact-warning",t("排课信息已改变，请重新查找换班方案。")));
+        return false;
+      }
+      term.planned=Object.fromEntries(check.planned);
+    });
+  } else if (section && !proposal && e.assess(code,context).options.some(row=>row.id===section && row.selectable)) {
+    addAction("确认保存班次计划", "primary", () => { term.planned[code] = section; });
+  }
+  if (canExplore && !proposal) {
     const hypothetical = academicState({ planned: plan, degreeOptions: options });
     const baseline = before.scenario ? { ...before, ...before.scenario } : before;
     const possible = courseImpact.compare(code, baseline, { ...hypothetical, ...hypothetical.scenario });
@@ -509,6 +535,17 @@ function paintCourse(item, view) {
   }
   detail.textContent = reasons.join(" ");
   course.append(head, badges, detail);
+  const clashes = assessment.options.filter(row=>row.clashes.length);
+  if (clashes.length) {
+    const disclosure = html("details","schedule-clashes");
+    disclosure.append(html("summary","",t("查看冲突班次（{0}）",clashes.length)));
+    for (const row of clashes) {
+      const info=html("p");
+      info.append(html("strong","",row.id+" · "+row.hours),html("span","",row.clashes.join(", ")));
+      disclosure.append(info);
+    }
+    course.append(disclosure);
+  }
   const control = html("div", "course-control");
   const creditButton = html("button", "secondary", t("计分方式"));
   creditButton.type = "button";
@@ -522,6 +559,22 @@ function paintCourse(item, view) {
   }
   const viable = assessment.options.filter(option => option.selectable).sort((a, b) => Number(a.uncertain) - Number(b.uncertain) ||
     Number(b.seat === "open") - Number(a.seat === "open"));
+  if (clashes.length && !viable.some(row=>row.seat==="open" && !row.uncertain) && planned.size && !view.context.completed.has(code)) {
+    const resolve = html("button","secondary",t("查找换班方案"));
+    resolve.type="button";
+    resolve.dataset.replan=code;
+    resolve.addEventListener("click",()=>{
+      const proposal=plannerReplan.suggest(e,academicState().context,code);
+      if (proposal) showCreditDialog(code,proposal.section,proposal);
+      else {
+        resolve.disabled=true;
+        const note=html("p","course-detail",t("未找到已知可行的替代班次。请导入其他组合或调整计划。"));
+        note.setAttribute("role","status");
+        course.append(note);
+      }
+    });
+    control.append(resolve);
+  }
   if (viable.length && !view.context.completed.has(code)) {
     const sections = html("select", "");
     sections.setAttribute("aria-label", code + " " + t("班次"));
@@ -685,6 +738,8 @@ function updateCourseCalendar(refresh = false) {
   const name = $("edit-term").value;
   const year = state.academicYear(name);
   const calendars = {
+    "2022-2023": "https://registrar.mcmaster.ca/wp-content/uploads/2022/09/2022-2023_UG_Calendar-1.pdf",
+    "2023-2024": "https://registrar.mcmaster.ca/wp-content/uploads/2023/08/UGRD-2023-Calendar-PDF.pdf",
     "2024-2025": "https://registrar.mcmaster.ca/wp-content/uploads/2024/09/UGRD-Calendar-2024-2025-pdf-version-1.pdf",
     "2025-2026": "https://registrar.mcmaster.ca/wp-content/uploads/2025/06/ug-calendar-covers-web.pdf",
     "2026-2027": "https://academiccalendars.romcmaster.ca/content.php?catoid=65&navoid=14802",
@@ -833,7 +888,7 @@ $("term-form").addEventListener("submit", event => {
     const earlier = $("earlier").value.trim();
     const sections = $("section-data").value.trim();
     const rules = $("requisite-data").value.trim();
-    e.registered(registered);
+    const enrolled = e.registered(registered);
     e.courseCodes(earlier);
     const importedSections = e.schedule(sections);
     const oldRows = state.datedSectionsOutsideAcademicYear(name, importedSections);
@@ -846,7 +901,7 @@ $("term-form").addEventListener("submit", event => {
     e.courseRules(rules);
     const prior = Object.hasOwn(personal.terms, name) ? personal.terms[name] : state.emptyTerm();
     personal.terms[name] = {
-      registered, earlier, sections, rules, planned: prior.planned, degreeOptions: prior.degreeOptions || [], captured: new Date().toISOString(),
+      registered, earlier, sections, rules, planned: Object.fromEntries(Object.entries(prior.planned).filter(([code])=>!enrolled.has(code))), degreeOptions: prior.degreeOptions || [], captured: new Date().toISOString(),
       source: sections && sections === guestSections ? "guest" : "manual",
     };
     personal.current = name;
@@ -1133,12 +1188,20 @@ function refreshDirectory(force = false) {
 
 function renderDates() {
   const dates = syncInfo.dates;
-  const state = !dates ? t("正在同步公开学期日期…") : dates.status==="ok"
-    ? t("已同步 {0} 个学期 · {1}",dates.terms.length,
+  const localFile = location.protocol === "file:";
+  if(localFile || publishedData.enabled) {
+    $("sync-mode").textContent=t(localFile ? "本地文件模式" : "已开启自动更新");
+    $("sync-explainer").textContent=t(localFile ? "联网版提供学期日期和校历更新，已保存的本地计划不会自动转移。" : "网站每天尝试核对校历和学期日期。立即同步可读取最新发布的数据。请核对显示的日期。");
+  }
+  const state = location.protocol === "file:" ? t("本地文件 · 可离线规划") : !dates ? t("正在同步公开学期日期…") : dates.status==="ok"
+    ? dates.published ? t("已发布 {0} 个学期 · 核对于 {1}",dates.terms.length,new Date(dates.checkedAt).toLocaleString(language,{dateStyle:"medium",timeStyle:"short"})) : t("已同步 {0} 个学期 · {1}",dates.terms.length,
       new Date(dates.checkedAt).toLocaleTimeString(language,{hour:"2-digit",minute:"2-digit"}))
     : t("学期日期暂不可用，使用本机规划");
   for (const id of ["sync-summary","guide-sync"]) $(id).textContent=state;
-  $("guide-refresh").disabled = !dates;
+  $("guide-refresh").disabled = !dates || location.protocol === "file:";
+  $("guide-web").hidden = location.protocol !== "file:";
+  $("guide-refresh").hidden = location.protocol === "file:";
+  $("sync-now").hidden = location.protocol === "file:";
   const panel=$("official-dates");
   const info=dates?.terms.find(r=>r.term===profile().current);
   panel.replaceChildren();
@@ -1186,10 +1249,10 @@ function showLookupSource(result) {
   if(!result)return;
   const text=result.changed ? "校历内容发生变化，请核对新版本" : result.method==="html" && result.verified ?
     "已在线读取该学年的专业网页" : result.method==="pdf" && result.verified ?
-      "已在线核对该学年官方 PDF" : result.method==="snapshot" ? "网络查询未完成，使用同年本地索引" :
+      "已在线核对该学年官方 PDF" : result.method==="snapshot" ? (location.protocol === "file:" ? "离线文件 · 已读取同学年索引" : "网络查询未完成，使用同年本地索引") :
       result.referenceOnly ? "仅有当前研究生专业目录，不能确认入系要求" : "未核实相应年份";
   panel.classList.toggle("fallback",!result.verified || result.changed);
-  panel.append(html("strong","",t(text)));
+  panel.append(html("strong","",result.checkedAt && !result.changed ? t("校历最近核对时间 {0}",new Date(result.checkedAt).toLocaleString(language,{dateStyle:"medium",timeStyle:"short"})) : t(text)));
   const source=wf.officialLink(result.source);
   if(source)panel.append(sourceLink("校历 ↗",source));
   const more=wf.officialLink(result.programSource);
@@ -1218,6 +1281,10 @@ async function showCourseSource(root,code,term) {
   try {
     const directory=await plannerCalendar.directory(year);
     if(!panel.isConnected || !directory.pdfSource)throw Error("No public PDF");
+    if (publishedData.enabled || location.protocol === "file:") {
+      panel.replaceChildren(sourceLink("查看当期官方课程条件",directory.pdfSource));
+      return;
+    }
     const result=await plannerCourseOnline.lookup({year,type:"undergraduate",source:directory.pdfSource},code);
     if(!panel.isConnected)return;
     if(result.status!=="review")throw Error("No verified extract");
@@ -1319,6 +1386,7 @@ async function lookupRules(auto = false, refresh = false) {
     feedback("calendar-feedback","现有规则与本次提取结果一致，仍须核对例外。");
     return;
   }
+  if (publishedData.enabled && item.type === "graduate") error.unavailable="网页版提供本科校历索引，研究生请查阅研究生院相应学年原文。";
   const review = result.offline ? "依据该学年校历的本地索引。仅列可识别部分，须对照原文。" : "仅列可识别部分，须对照原文。";
   feedback("calendar-feedback",ready ? review : error[result.status] || "未取得可自动计算的规则。请核对校历。",!ready);
   if (ready) {
@@ -1382,6 +1450,8 @@ function initSetup() {
   let hide = false;
   try { hide = localStorage.getItem(guideKey) === "hide"; } catch { storageAvailable = false; }
   $("dismiss-guide").checked = hide;
+  $("file-access").hidden = location.protocol !== "file:";
+  $("web-version").hidden = !/^https?:$/.test(location.protocol);
   $("planner-shell").hidden=false;
   if (!hide) $("guide").showModal();
   $("course-file").addEventListener("change",async () => {

@@ -16,7 +16,7 @@ const onlineCalendarPDF = (() => {
     return url.href;
   }
   async function download(source) {
-    const response = await fetch(official(source), {credentials:"omit",referrerPolicy:"no-referrer",
+    const response = await (typeof plannerPublicFetch === "function" ? plannerPublicFetch : fetch)(official(source), {credentials:"omit",referrerPolicy:"no-referrer",
       cache:"no-cache",redirect:"error",signal:AbortSignal.timeout(15000)});
     if (response.status !== 200 || Number(response.headers.get("content-length")) > MAX) throw Error("Unavailable PDF");
     const chunks = [];
@@ -148,6 +148,8 @@ const onlineCalendarPDF = (() => {
   const knownDigest=(year,type)=>typeof plannerCalendarDigests!=="undefined" && type==="undergraduate" ?
     plannerCalendarDigests[year.slice(0,4)] : "";
   async function readPdf({year,type,name,source,page,groups,refresh=false}) {
+    if (typeof publishedData !== "undefined" && publishedData.enabled)
+      return publishedData.pdf({year,source,page,groups,refresh});
     const entry=await get(source,refresh);
     const digest=knownDigest(year,type);
     const known=entry.hash===digest;

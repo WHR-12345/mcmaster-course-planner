@@ -2,15 +2,19 @@
 
 [简体中文](README.zh-CN.md)
 
-A local browser extension for students planning courses at McMaster. Choose your program and its entry year, review your degree requirements, then build a plan for a particular teaching term. Use Mosaic for your official degree audit and enrolment.
+[**Open the web planner**](https://whr-12345.github.io/mcmaster-course-planner/) · [20 program checks](tools/historical-programs.md) · [Historical schedule checks](tools/historical-sections.md)
+
+An independent student project for McMaster students. Open the web planner without installing software or signing in. Use Mosaic for your official audit, seats, registration and changes.
 
 ## Open the planner
 
-In Microsoft Edge, open `edge://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the folder containing `manifest.json`. In a checkout, this is the [extension](extension/) folder. If using a ZIP, extract it first. Open the extension from the toolbar. To update an existing installation, replace the files in the same folder and select **Reload**. [Edge installation guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/getting-started/extension-sideloading)
+Every new visit starts in **English**, even for older profiles. Choose English, 简体中文 or Français in the guide or navigation. Your selection applies to the current visit. **Don’t show automatically again** remembers your guide preference. Select **Guide** to reopen it. Plans stay in local browser storage, separately for each website, extension or local file.
 
-The guide opens automatically with **English** selected for a new user. Pick English, 简体中文 or Français in the guide or in the planner. Both menus share the same saved preference. Select **Don’t show automatically again** to hide the dialog on later visits. Open **Guide** and clear the checkbox to restore it.
+**Web planner.** Opening the site loads published undergraduate calendar checks and term dates. The GitHub Pages workflow attempts a refresh from McMaster daily. The interface shows the date of the last successful check. **Sync now** reloads the published data. A changed PDF needs review before the previous index can be used for that edition. Enter sections manually on the web. For graduate programs consult the applicable graduate calendar.
 
-**Sync now** is available in both places. Opening the planner checks the Registrar’s dates. Picking a year and program starts the calendar lookup. Reopening the planner checks your previous selection again. No major is preselected for new users. Program names and excerpts retain the official wording.
+**Optional extension.** The extension can check official pages and PDFs directly and read a visible guest timetable. In Edge, open `edge://extensions`, enable **Developer mode**, choose **Load unpacked** and select the [extension](extension/) directory containing `manifest.json`. To upgrade an existing installation, replace files in that folder and choose **Reload**. Double-clicking the HTML file opens an offline copy.
+
+**Resolving overlaps.** Expand conflicting sections to see the times involved. **Find a section swap** can suggest moving one or two planned courses when open sections, known hours and prerequisite checks allow it. Registered sections stay fixed. Review the changes before applying them. The bounded search can miss other arrangements.
 
 [English guide](guide-en.png) · [简体中文指南](guide-zh-CN.png) · [Guide en français](guide-fr.png)
 
@@ -55,7 +59,7 @@ For a report's **outstanding** group, enter its remaining units. For an overall 
 
 ## What the planner can verify
 
-Version 0.6.0 searches public program pages first. If those pages are empty or unavailable, it checks the undergraduate advising PDF for the selected year. It compares the file with the indexed edition using SHA-256. If the file changes, the planner attempts a fresh extraction and asks for review. If the network is unavailable, the panel identifies any same-year local draft. A new year must have a matching published source. The planner never fills a gap with another year's rules.
+Extension version 0.6.1 searches public program pages first. If those pages are empty or unavailable, it checks the undergraduate advising PDF for the selected year. It compares the file with the indexed edition using SHA-256. If the file changes, the planner attempts a fresh extraction and asks for review. If the network is unavailable, the panel identifies any same-year local draft. A new year must have a matching published source. The planner never fills a gap with another year's rules.
 
 Expand **Review these conditions** and the extracted text to compare the draft with the source. The review count groups topics and does not count every exception. Check the active year above the progress cards. Confirm partial rules before using them. **Sync now** leaves your saved plan in place. For graduate programs the directory can identify the degree and program type even if the relevant calendar cannot be verified. These details alone award no credit.
 
@@ -63,6 +67,8 @@ The table covers local undergraduate snapshots. Each row includes program, pathw
 
 | Entry calendar | Titles | At least one draft rule | Includes explicit courses |
 | --- | ---: | ---: | ---: |
+| [2022–23](https://registrar.mcmaster.ca/wp-content/uploads/2022/09/2022-2023_UG_Calendar-1.pdf) | 308 | 268 | 239 |
+| [2023–24](https://registrar.mcmaster.ca/wp-content/uploads/2023/08/UGRD-2023-Calendar-PDF.pdf) | 308 | 267 | 239 |
 | [2024–25](https://registrar.mcmaster.ca/wp-content/uploads/2024/09/UGRD-Calendar-2024-2025-pdf-version-1.pdf) | 314 | 272 | 241 |
 | [2025–26](https://registrar.mcmaster.ca/wp-content/uploads/2025/06/ug-calendar-covers-web.pdf) | 322 | 283 | 266 |
 | [2026–27](https://academiccalendars.romcmaster.ca/mime/media/view/65/14891/ug-book-2026+pdf.pdf) | 334 | 294 | 280 |
@@ -96,4 +102,4 @@ Profiles and saved timetables stay in the browser profile on this device. The pu
 
 With Node.js installed, run `node --test tests/*.test.cjs` from the project folder. `node tests/preview.cjs` starts a standalone preview at `http://127.0.0.1:41830`. Load the browser extension to test importing a guest timetable.
 
-With Playwright and Edge available on Windows, `node tests/ui-smoke.cjs` runs the isolated browser test using a mock network outage. It verifies the guide, language preference, year fallback, import preview, filtering, cross-term removal and recovery. This test uses no student account.
+With Playwright and Edge installed, `node tests/ui-smoke.cjs` checks English defaults, offline handling, filtering, confirmed swaps and cross-term changes. Run `node web/build-site.cjs` then `node tests/web-smoke.cjs` for 20 isolated browser checks. Add `--live` to test the deployed site.

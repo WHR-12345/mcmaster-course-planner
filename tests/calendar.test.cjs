@@ -62,7 +62,7 @@ test("missing editions, malformed years and graduate lookups cannot inherit unde
   assert.equal((await api.lookup("2026–28", item)).status, "unavailable");
   assert.equal(calls.length, 0);
   assert.equal((await api.lookup(2028, item)).status, "unpublished");
-  const earlier = await api.lookup(2023,item);
+  const earlier = await api.lookup(2021,item);
   assert.equal(earlier.status,"unavailable");
   assert.equal(earlier.source,"https://registrar.mcmaster.ca/undergraduate-calendar-overview/");
   assert.equal(earlier.groups,"");
@@ -113,7 +113,7 @@ test("an empty HTTP 202 response uses only the chosen year’s PDF, never a stud
 test("every packaged degree draft round-trips through the allocation parser",async()=>{
   const {api} = client();
   const index = require("../extension/calendar-index.js");
-  for (const year of [2024,2025,2026]) {
+  for (const year of Object.keys(index).map(Number)) {
     const {programs} = api.local(year);
     assert.equal(programs.length,index[year].length);
     const ids = new Set();

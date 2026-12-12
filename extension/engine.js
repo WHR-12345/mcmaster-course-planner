@@ -62,11 +62,14 @@ const plannerEngine = (() => {
       const start = minutes(+m[2], +m[3]);
       const end = minutes(+m[4], +m[5]);
       if (end <= start) throw new Error(say("结束时间应晚于开始时间"));
-      return m[1].trim().split(/[ ,]+/).map(day => {
+      // Repeated weekday names inside one slot refer to a single meeting.
+      // Keep independent slots separate, even when their times match exactly.
+      const weekdays = m[1].trim().split(/[ ,]+/).map(day => {
         const weekday = days.get(day.toUpperCase());
         if (!weekday) throw new Error(say("无法识别星期：{0}", day));
-        return { weekday, start, end };
+        return weekday;
       });
+      return [...new Set(weekdays)].map(weekday => ({ weekday, start, end }));
     });
     // Even if one component is TBA, a known lecture or lab can still disqualify the bundle.
     return { meetings: partial ? null : knownMeetings, knownMeetings };
@@ -431,14 +434,17 @@ const plannerEngine = (() => {
     return selected ? selected.part === "A" : available.length > 0 && available.every(option => option.part === "A");
   }
 
+  function occursDuring(weekday, common) {
+    if (!common) return true;
+    const first = new Date(common[0]);
+    const duration = (Date.parse(common[1]) - first.getTime()) / 86_400_000;
+    return (weekday - (first.getUTCDay() || 7) + 7) % 7 <= duration;
+  }
+
   function overlaps(left, right) {
     const common = commonDates(left, right);
-    const first = common ? new Date(common[0]) : null;
-    const duration = common ? (Date.parse(common[1]) - first.getTime()) / 86_400_000 : 6;
-    if (duration < 0) return false;
-    const firstWeekday = first?.getUTCDay() || 7;
     return (left.knownMeetings ?? left.meetings)?.some(a =>
-      (a.weekday - firstWeekday + 7) % 7 <= duration &&
+      occursDuring(a.weekday, common) &&
       (right.knownMeetings ?? right.meetings)?.some(b => a.weekday === b.weekday && a.start < b.end && b.start < a.end),
     ) ?? false;
   }
@@ -500,6 +506,16 @@ const plannerEngine = (() => {
     return issues;
   }
 
+  function activeSelections(context) {
+    const selected = new Map(context.registered);
+    for (const [code, section] of context.planned) {
+      if (!selected.has(code) && !context.completed.has(code) && !context.earlier.has(code)) {
+        selected.set(code, section);
+      }
+    }
+    return selected;
+  }
+
   function evaluate(code, context) {
     const issues = requisites(code, context);
     const alternatives = context.schedule.get(code) || [];
@@ -507,9 +523,9 @@ const plannerEngine = (() => {
       issues.push({ tag: "本学期未开", severity: "hard", detail: "导入记录标明本学期未开课。" });
       return { options: [], issues };
     }
-    const occupied = [...context.registered, ...context.planned].filter(([peer]) => code !== peer)
+    const occupied = [...activeSelections(context)].filter(([peer]) => code !== peer)
       .map(([peer, section]) => [peer + " " + section, context.schedule.get(peer)?.find(item => item.id === section)]);
-    for (const [peer, alternate] of context.concurrentSections || []) {
+    for (const [peer, alternate] of context.concurrentMeetings ?? context.concurrentSections ?? []) {
       occupied.push([peer + " " + alternate.id, alternate]);
     }
     const options = alternatives.map(option => {
@@ -525,7 +541,7 @@ const plannerEngine = (() => {
         if (common && common[0] > common[1]) continue;
         if (other && overlaps(option, other)) {
           clashes.push(label);
-        } else if ((!other || other.meetings === null) && slots.length) {
+        } else if ((!other || other.meetings === null) && slots.some(slot => occursDuring(slot.weekday, common))) {
           uncertain = true;
         }
       }
@@ -545,9 +561,11 @@ const plannerEngine = (() => {
     } else if (options.some(option => option.clashes.length)) {
       issues.push({ tag: "部分班次冲突", severity: "unknown", detail: "可在班次列表中选择其他组合。" });
     }
-    const selected = context.planned.get(code);
+    const isRegistered = context.registered.has(code);
+    const selected = isRegistered ? context.registered.get(code) : context.planned.get(code);
     const chosen = options.find(option => option.id === selected);
-    if (chosen?.missingFirst || (options.length && options.every(option => option.missingFirst))) {
+    const nonclashing = options.filter(option => !option.clashes.length);
+    if (chosen?.missingFirst || (nonclashing.length && nonclashing.every(option => option.missingFirst))) {
       issues.push({ tag: "跨学期课程缺少 A 部分", severity: "hard", detail: "跨学期课程缺少 A 部分" });
     }
     if (selected && !chosen && options.length) {
@@ -555,11 +573,12 @@ const plannerEngine = (() => {
     } else if (chosen?.clashes.length && !issues.some(issue => issue.tag === "时间冲突")) {
       issues.push({ tag: "时间冲突", severity: "hard", detail: say("已导入的班次与 {0} 冲突。", chosen.clashes.join("、")) });
     }
-    const clear = (chosen ? [chosen] : options).filter(option => !option.clashes.length && !option.missingFirst);
-    const usable = clear.filter(option => option.available);
-    if (usable.length && usable.every(option => option.uncertain)) {
+    const clear = (chosen ? [chosen] : nonclashing).filter(option => !option.clashes.length && !option.missingFirst);
+    const usable = clear.filter(option => isRegistered || option.available);
+    if ((isRegistered && !selected && options.length) || (usable.length && usable.every(option => option.uncertain))) {
       issues.push({ tag: "时间待确认", severity: "unknown", detail: "班次时间未定，或已选课程的班次资料不完整。" });
     }
+    if (isRegistered) return { options, issues };
     if (clear.length && clear.every(option => ["full", "reserved"].includes(option.seat))) {
       issues.push({ tag: "无普通开放座位", severity: "hard", detail: "匹配班次在导入时已满或有保留名额。" });
     } else if (usable.length && !usable.some(option => option.seat === "open" && !option.uncertain) &&
@@ -626,13 +645,15 @@ const plannerEngine = (() => {
       const period = termWindow(name);
       if (!current && !period) continue;
       try {
+        const enrolled = registered(term.registered || "");
+        const tentative = new Map(current && planned ? planned : Object.entries(term.planned || {}));
+        for (const code of enrolled.keys()) tentative.delete(code);
         snapshots.push({
           name, period, completed, permissions, creditConflicts,
-          registered: registered(term.registered || ""),
-          planned: current && planned ? planned : new Map(Object.entries(term.planned || {})),
+          registered: enrolled, planned: tentative,
           earlier: new Set(courseCodes(term.earlier || "")),
           inherited: new Set(), earlierExclusions: new Map(), earlierParts: new Set(),
-          concurrentSections: new Map(), rules: courseRules(term.rules || ""),
+          concurrentSections: new Map(), concurrentMeetings: [], rules: courseRules(term.rules || ""),
           schedule: schedule(term.sections || ""),
         });
       } catch (error) {
@@ -647,12 +668,14 @@ const plannerEngine = (() => {
       for (const other of snapshots) {
         if (term === other || !term.period || !other.period || other.period.start > term.period.end) continue;
         const prior = other.period.end < term.period.start;
-        const selected = new Map([...(prior ? other.viablePlans : other.planned), ...other.registered]);
+        const selected = prior ? new Map([...other.viablePlans, ...other.registered]) : activeSelections(other);
         for (const [code, section] of selected) {
-          if (completed.has(code)) continue;
+          if (prior && completed.has(code)) continue;
           if (!prior) {
-            const detail = other.schedule.get(code)?.find(item => item.id === section);
-            term.concurrentSections.set(code, detail || { id: section, meetings: null });
+            const detail = other.schedule.get(code)?.find(item => item.id === section) || { id: section, meetings: null };
+            term.concurrentSections.set(code, detail);
+            // The combined term can see both Spring and Summer versions of the same course.
+            term.concurrentMeetings.push([code, detail]);
           } else if (firstHalf(code, section, other.schedule)) {
             if (other.period.end + 1 === term.period.start) term.earlierParts.add(code);
             continue;

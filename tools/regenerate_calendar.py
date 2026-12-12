@@ -1,6 +1,6 @@
 """Build local, advisory-only McMaster undergraduate calendar snapshots.
 
-Use Python 3.10+ and pypdf 6.21.4. Pass three official PDF paths, in calendar
+Use Python 3.10+ and pypdf 6.21.4. Pass five official PDF paths, in calendar
 order, on the command line. Only course facts and labels are written. Never
 check in the PDFs or raw extracted text. See tools/README.md.
 """
@@ -15,7 +15,7 @@ import unicodedata
 from pathlib import Path
 
 EXT = Path(__file__).resolve().parents[1] / "extension"
-YEARS = (2024, 2025, 2026)
+YEARS = (2022, 2023, 2024, 2025, 2026)
 CODE = r"[A-Z]{2,12} [1-9][A-Z][A-Z0-9]\d"
 BULLET = re.compile(r"^•\s*(" + CODE + r")\b")
 UNIT = re.compile(r"^(\d+)(?:\s*(?:-|–|or)\s*(\d+))?\s+(units?|courses?)\b(.*)$", re.I)
@@ -36,6 +36,7 @@ SUBJECTS = {
 }
 LEVELS = {roman: n + 1 for n, roman in enumerate(["I", "II", "III", "IV", "V"])}
 ADDITIONAL = {
+    "Undergraduate Medical (MD) Program", "Medical Radiation Sciences (Level I)",
     "Business I", "Honours Commerce", "Honours Commerce with Internship",
     "Honours Commerce with Co-op Program", "Engineering I/Engineering I Co-op",
     "Humanities I", "Music I", "iArts (Integrated Arts) I", "B.Tech. I",
@@ -50,6 +51,19 @@ ADDITIONAL = {
     "Combined Honours Program in Arts & Science and Another Subject",
     "Specialized Minor in Commerce for Students Completing a Single Honours B.A. in Humanities",
     "Bachelor of Health Sciences (Honours) Integrated Rehabilitation and Humanities Program",
+}
+# Some 2023 program names use section typography or untagged text instead
+# of the usual 11-point heading. Keep the corrections scoped to these pages.
+HEADINGS_2023 = {
+    257: {"Honours Chemistry (B.Sc.)"},
+    266: {"Honours Environmental Sciences (B.Sc.)"},
+    270: {"Honours Geography and Environmental", "Sciences (B.Sc.)"},
+    277: {"Honours Medical Radiation Sciences -", "Radiography Specialization (B.M.R.Sc.)"},
+    278: {"Honours Medical Radiation Sciences -", "Ultrasonography Specialization (B.M.R.Sc.)"},
+    298: {"Honours Mathematics and Computer", "Science (B.Sc.)"},
+    306: {"Honours Mathematics and Statistics -", "Statistics Specialization (B.Sc.)"},
+    308: {"Honours Mathematics and Statistics Co-op", "(B.Sc.)"},
+    318: {"Honours Physics (B.Sc.)"},
 }
 
 
@@ -73,7 +87,8 @@ def scan(path, year):
     if f"{year}-{year+1}" not in front or "undergraduate calendar" not in front.lower():
         raise ValueError(f"{path.name}: expected the {year}-{year+1} undergraduate calendar")
     # Academic program sections end before the course catalogue in these editions.
-    for offset in range(45, min(505, len(pdf.pages))):
+    start = {2022: 44, 2023: 42}.get(year, 45)
+    for offset in range(start, min(505, len(pdf.pages))):
         marks = []
 
         def note(text, cm, tm, font, size):
@@ -102,6 +117,7 @@ def lines(rows, year):
             labels = marks[page].get(line)
             height = labels.popleft() if labels else 0
             if (line.upper() == "HONOURS ARTS & SCIENCE (B.ARTS SC.)" or
+                    year == 2023 and line in HEADINGS_2023.get(page, ()) or
                     year == 2024 and height >= 13 and line in {"Honours Chemistry (B.Sc.)", "Honours Physics (B.Sc.)"}):
                 height = 11
             elif year == 2025 and height == 13 and not re.match(r"[A-Z]\. Programs", line):
@@ -121,15 +137,21 @@ def sections(scan_rows, year):
         while index < len(entries) and entries[index][:2] == (page, 11):
             part = entries[index][2]
             if (re.search(r"\(B\..+\)$", title) or title in ("BUSINESS I", "HONOURS COMMERCE")
-                    or part.startswith("MINOR IN ")):
+                    or part.startswith("MINOR IN ") and not title.endswith("WITH A SPECIALIZED")):
                 break
-            title += ("" if title.endswith("-") else " ") + part
+            title += ("" if title.endswith("-") and not title.endswith(" -") else " ") + part
             index += 1
         start = index
         while index < len(entries) and not entries[index][1]:
             index += 1
         if "STREAM (B.SC.N" in title:
             title = "BACHELOR OF SCIENCE IN NURSING — " + title
+        if year <= 2023 and title in {"MUSIC 1", "HUMANITIES 1", "B.TECH. 1"}:
+            title = title[:-1] + "I"
+        if year == 2023 and " - FOR STUDENTS WHO ENTERED THE PROGRAM IN " in title:
+            title, cohort = title.split(" - FOR STUDENTS WHO ENTERED THE PROGRAM IN ", 1)
+            if not relevant_heading(cohort, year):
+                continue
         key = normalize(title)
         if key in names:
             display = names[key]
@@ -160,7 +182,7 @@ def relevant_heading(heading, year):
 
 
 def requirements(lines, name, year, topics):
-    if name == "Minor in Computer Science" and "EFFECTIVE 2024-2025:" in lines:
+    if year >= 2024 and name == "Minor in Computer Science" and "EFFECTIVE 2024-2025:" in lines:
         # The 24-unit paragraph is for students admitted in or before 2022.
         topics.add("cohort")
         lines = lines[lines.index("EFFECTIVE 2024-2025:") + 1:]
@@ -185,6 +207,13 @@ def requirements(lines, name, year, topics):
                 line += ("" if line.endswith(("-", "–")) else " ") + more
                 end += 1
         if relevant_heading(line.upper(), year):
+            if year <= 2023 and "History" in name and line.endswith("2019-2020 OR LATER"):
+                # The outer heading covers admissions and notes before the
+                # actual History requirements. Do not import admission units.
+                nested = next((i for i in range(end, len(lines)) if HEAD.match(lines[i])
+                               and lines[i].startswith("REQUIREMENTS")), None)
+                if nested and lines[nested] == "REQUIREMENTS":
+                    end = nested + 1
             if "Nursing —" in name and "effective" in line.lower():
                 # In 2024 the effective-year header surrounds an electives
                 # preamble and a second generic heading for that same intake.
@@ -381,6 +410,9 @@ def fact_block(units, tail, lists):
 def minor_requirements(name, lines, topics):
     """Normalize exact minor clauses. A minor total is never a degree audit."""
     text = " ".join(lines)
+    if text == "24 UNITS • Computer Science courses (at most 6 units from Level 1)":
+        topics.add("conditions")
+        return 24, ["18 units", "• Levels II, III, IV, V Computer Science", "6 units"]
     if text == "• Six units of Level I English and 18 units of Levels II and III English.":
         return 24, ["6 units", "• Level I English", "18 units", "• Levels II and III English"]
     capped = re.fullmatch(
@@ -454,6 +486,16 @@ def rules(year, name, lines):
             else:
                 omitted += 1
             continue
+        # Some mandatory groups list a non-credit tutorial beside graded
+        # classes. Split them only when the positive credits exactly reconcile.
+        # A "from" list is a choice and must never make a tutorial mandatory.
+        ids = bullet_codes(joined)
+        noncredit = [code for code in ids if not credit(code)]
+        if (noncredit and all(credit(code) <= 24 for code in ids)
+                and sum(credit(code) for code in ids) == amount):
+            zero.extend(noncredit)
+            topics.add("milestones")
+            tail = ["• " + code for code in ids if credit(code)]
         if minor and tail == ["from", "• Level I German", "• Level II German"]:
             tail = ["• Levels I and II German"]
         if name == "Minor in Computer Science" and tail[:1] == ["from:"]:
@@ -477,8 +519,14 @@ def rules(year, name, lines):
             seen.add(tuple(item))
             output.append(item)
 
-    if normalize(name) == normalize("Honours Mathematics and Statistics (B.Sc.)") and year == 2026:
-        # See the Program Notes and the first requirements block on PDF p.351.
+    if normalize(name) == normalize("Honours Mathematics and Statistics (B.Sc.)") and year in (2022, 2023, 2026):
+        # Program Notes and first applicable requirements on PDF pp.297–298
+        # (2022), pp.301–302 (2023) and pp.350–351 (2026). Each edition's
+        # Core list still comes from its own document, e.g. STATS 2DA3 in 2023.
+        if ("Completion of MATH 1C03 is required" not in full or
+                not all(code in full for code in ("COMPSCI 1MD3", "DATASCI 2G03", "MATH 1MP3", "PHYSICS 2G03")) or
+                "15 units from • Levels III, IV, V Mathematics or Statistics" not in " ".join(relevant)):
+            raise ValueError(f"{year}: review Mathematics and Statistics notes")
         output.extend([["R", 3, "MATH 1C03"],
                        ["O", 3, "COMPSCI 1MD3", "DATASCI 2G03", "MATH 1MP3", "PHYSICS 2G03"],
                        ["U", 15]])
@@ -542,7 +590,7 @@ def build(snapshots, hashes, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("pdf", nargs=len(YEARS), type=Path, help="2024, 2025, 2026 undergraduate PDFs, in that order")
+    parser.add_argument("pdf", nargs=len(YEARS), type=Path, help="2022 through 2026 undergraduate PDFs, in order")
     parser.add_argument("--output", type=Path, default=EXT, help="Existing output directory")
     args = parser.parse_args()
     snapshots, hashes = {}, {}

@@ -84,11 +84,15 @@ const plannerTermOnline = (() => {
   }
 
   let pending, last;
-  async function download() {
+  async function download(force) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6500);
     try {
-      const response = await fetch(source, { credentials: "omit", referrerPolicy: "no-referrer",
+      if (typeof publishedData !== "undefined" && publishedData.enabled) {
+        last=await publishedData.dates(force,source);
+        return last;
+      }
+      const response = await (typeof plannerPublicFetch === "function" ? plannerPublicFetch : fetch)(source, { credentials: "omit", referrerPolicy: "no-referrer",
         redirect: "error", cache: "no-store", signal: controller.signal });
       if (response.status !== 200 || (response.url && response.url !== source)) throw Error("Unavailable");
       const body = await response.text();
@@ -106,7 +110,7 @@ const plannerTermOnline = (() => {
   async function refresh({ force = false } = {}) {
     if (pending) return pending;
     if (!force && last && Date.now() - Date.parse(last.checkedAt) < 10 * 60 * 1000) return last;
-    pending = download().finally(() => { pending = undefined; });
+    pending = download(force).finally(() => { pending = undefined; });
     return pending;
   }
   return { source, parse, refresh };

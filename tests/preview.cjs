@@ -11,8 +11,19 @@ assets.add("vendor/pdfjs/pdf.min.mjs");
 assets.add("vendor/pdfjs/pdf.worker.min.mjs");
 const port = Number(process.argv[2] || 41830);
 
-createServer((request, response) => {
-  const { pathname } = new URL(request.url, "http://127.0.0.1");
+const { Readable } = require("node:stream");
+createServer(async (request, response) => {
+  const url = new URL(request.url, "http://127.0.0.1");
+  const { pathname } = url;
+  if (pathname.startsWith("/school/")) {
+    if (request.method!=="GET" || request.headers.host!=="127.0.0.1:"+port) return response.writeHead(403).end();
+    const { schoolDocument } = await import("../web/public-documents.mjs");
+    const doc = await schoolDocument(new Request(url));
+    response.writeHead(doc.status,Object.fromEntries(doc.headers));
+    if (doc.body) Readable.fromWeb(doc.body).on("error",()=>response.destroy()).pipe(response);
+    else response.end();
+    return;
+  }
   const file = pathname === "/" ? "planner.html" : pathname.slice(1);
   if (!assets.has(file)) {
     response.writeHead(404).end();
