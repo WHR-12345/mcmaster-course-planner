@@ -1,6 +1,6 @@
 "use strict";
 
-// Executed in the active tab's isolated extension context during an explicit import.
+// Executed in the authorised tab for a public guest preview or an explicit import.
 function readDisplayedGuestSchedule() {
   if (location.protocol !== "https:" || location.hostname !== "mytimetable.mcmaster.ca" ||
       (location.port && location.port !== "443") || location.pathname !== "/criteria.jsp") return null;

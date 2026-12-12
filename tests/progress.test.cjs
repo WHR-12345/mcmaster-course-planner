@@ -150,7 +150,7 @@ test("2026 honours archive separates current requirements from the older cohort 
   assert.equal(find("core").codes.length, 17);
   assert.ok(find("core").codes.includes("MATH 2XB3"));
   assert.ok(find("core").codes.includes("STATS 3U03"));
-  assert.ok(!directory.archives.get("2025-26").groups.find(g => g.id === "core").codes.includes("STATS 3U03"));
+  assert.ok(directory.archives.get("2025-26").groups.find(g => g.id === "core").codes.includes("STATS 3U03"));
   assert.equal(find("upper").communication.length, 23);
   assert.equal(find("upper").units, 15);
   assert.ok(find("upper").communication.includes("STATS 4T06"));

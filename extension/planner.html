@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://academiccalendars.romcmaster.ca; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://academiccalendars.romcmaster.ca https://registrar.mcmaster.ca https://gs.mcmaster.ca; worker-src 'self'; object-src 'none'; base-uri 'none'">
   <title>McMaster Course Planner</title>
   <link rel="stylesheet" href="planner.css">
   <script src="catalog.js" defer></script>
@@ -16,12 +16,16 @@
   <script src="timetable.js" defer></script>
   <script src="progress.js" defer></script>
   <script src="calendar-index.js" defer></script>
+  <script src="calendar-digests.js" defer></script>
   <script src="calendar.js" defer></script>
+  <script src="online-pdf.js" defer></script>
+  <script src="term-online.js" defer></script>
+  <script src="course-online.js" defer></script>
   <script src="workflow.js" defer></script>
   <script src="planner.js" defer></script>
 </head>
 <body>
-  <main class="shell">
+  <main class="shell" id="planner-shell" hidden>
     <header class="header">
       <div>
         <p class="program" id="header-program">McMaster</p>
@@ -44,7 +48,11 @@
         </select>
       </label>
     </nav>
-    <button id="show-guide" class="secondary guide-trigger" type="button">使用指南</button>
+    <div class="sync-bar">
+      <button type="button" class="secondary" id="sync-now">立即同步</button>
+      <button id="show-guide" class="secondary" type="button">使用指南</button>
+      <span id="sync-summary" role="status"></span>
+    </div>
     <section id="program-page" aria-label="专业与毕业要求">
       <div class="field program-search">
         <label for="entry-year">① 进入专业的年份</label>
@@ -57,6 +65,7 @@
         <button id="apply-calendar" type="button" class="primary" disabled>使用该学年的毕业要求</button>
         <p id="calendar-feedback" role="status" class="feedback"></p>
         <p id="year-warning" role="status" class="plan-alert" hidden></p>
+        <div id="rule-source" hidden></div>
         <div id="rule-preview" class="rule-preview" hidden></div>
         <small>可以直接在本机规划。个人审核报告与正式注册请在 Mosaic 中查阅和办理。</small>
       </div>
@@ -136,7 +145,8 @@
         <label class="field term-field" for="term"><span>学期</span><select id="term"></select></label>
       </div>
       <div id="term-scope" class="context" role="status"></div>
-      <p class="term-hint">按上课日期选择。1–4 月 Winter，5–6 月 Spring，7–8 月 Summer，5–8 月也有跨段 Spring/Summer，9–12 月 Fall。请核对实际日期和开放注册时间。</p>
+      <div id="official-dates" class="term-hint" aria-live="polite"></div>
+      <div id="guest-preview" class="term-hint" aria-live="polite" hidden></div>
       <details id="term-settings" class="settings">
       <summary>导入学期课表与选课条件</summary>
       <form id="term-form">
@@ -197,14 +207,26 @@
 
     <dialog id="guide" aria-labelledby="guide-title">
       <form method="dialog">
-        <h2 id="guide-title">三步开始规划</h2>
+        <div class="guide-top">
+          <p class="eyebrow">McMaster · 选课与毕业规划</p>
+          <h2 id="guide-title">三步开始规划</h2>
+        </div>
+        <label for="guide-language">界面语言</label>
         <select id="guide-language" aria-label="界面语言"><option value="en">English</option><option value="zh-CN">简体中文</option><option value="fr">Français</option></select>
+        <section class="sync-guide">
+          <strong>自动同步已开启</strong>
+          <p>打开时同步公开学期日期。选定专业和入系年份后，自动查询对应校历。可用「立即同步」重新检查。</p>
+          <div class="guide-status">
+            <p id="guide-sync" role="status"></p>
+            <button id="guide-refresh" type="button" class="secondary">立即同步</button>
+          </div>
+        </section>
         <ol>
           <li>选择进入专业的年份。大一直接入读专业就用大一。若 2025 年读大类，2026 年分流进入 Level II，就选择 2026。</li>
           <li>查找专业，核对校历和备注。可导入已修课。One of 是任选一门，6 units from 是从清单中累计修满 6 学分。</li>
           <li>按实际授课学期导入班次和条件。添加或移除课程后，核对先修、同修及讲课、辅导、实验时间冲突。</li>
         </ol>
-        <p>这是本机规划工具，不会在 Mosaic 注册课程。正式资格和毕业进度请向学校核对。</p>
+        <p>成绩和计划只保存在本机。实时班次须从访客课表导入。此工具不会在 Mosaic 注册课程。</p>
         <label class="checkline"><input id="dismiss-guide" type="checkbox"> 以后不再自动显示</label>
         <button class="primary" type="submit">开始规划</button>
       </form>

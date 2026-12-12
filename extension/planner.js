@@ -67,11 +67,14 @@ const blank = { id: "", name: "", type: "" };
 let activeProgram = blank;
 let directory = [], lookupToken = 0, directoryToken = 0, fileToken = 0;
 let directoryYear = "", profileDirty = false;
+const syncInfo={dates:null,request:0};
+const defaultLanguage="en";
 const guideKey = "mcmaster-planner-guide-v1";
 const profiles = new Map();
 let customPrograms = [];
 let mode = "report";
-let language = "en";
+let language = defaultLanguage;
+let savedLookupYear = "";
 let page = "program";
 let storageAvailable = true;
 const termDrafts = new Map();
@@ -81,6 +84,7 @@ let termFormKey = "";
 let termFormRevision = 0;
 let importRevision = 0;
 let guestSections = null;
+let guestPreviewToken = 0, courseLinkToken = 0;
 try {
   let saved;
   for (const key of [dbKey, "mcmaster-math-planner-v1"]) {
@@ -91,6 +95,7 @@ try {
   customPrograms = Array.isArray(saved?.customPrograms) ? saved.customPrograms.filter(item =>
     typeof item?.id === "string" && item.id.startsWith("custom:") && typeof item.name === "string")
     .map(({ id, name }) => ({ id, name, type: "custom" })) : [];
+  if (/^20\d\d$/.test(saved?.lookupYear)) savedLookupYear = String(saved.lookupYear);
   const savedSelection = saved?.selection;
   if (savedSelection && typeof savedSelection.id === "string" && typeof savedSelection.name === "string" &&
       ["undergraduate","graduate"].includes(savedSelection.type)) {
@@ -110,7 +115,7 @@ try {
   }
   personal = profiles.get(activeProgram.id) || emptyPersonal();
   mode = personal.mode;
-  language = ["en", "zh-CN", "fr"].includes(saved?.language) ? saved.language : "en";
+  language = ["en", "zh-CN", "fr"].includes(saved?.language) ? saved.language : defaultLanguage;
 } catch {
   storageAvailable = false;
 }
@@ -123,7 +128,7 @@ function save() {
   try {
     if (activeProgram.id) profiles.set(activeProgram.id, personal);
     localStorage.setItem(dbKey, JSON.stringify({
-      mode, language, activeProgram: activeProgram.id, selection: activeProgram, customPrograms, profiles: Object.fromEntries(profiles),
+      mode, language, lookupYear: $("entry-year").value, activeProgram: activeProgram.id, selection: activeProgram, customPrograms, profiles: Object.fromEntries(profiles),
     }));
     storageAvailable = true;
     return true;
@@ -459,6 +464,7 @@ function showCreditDialog(code, section) {
       choices.append(button);
     }
   }
+  showCourseSource(root,code,profile().current);
   if (!dialog.open) dialog.showModal();
   else dialog.querySelector(".credit-close button").focus();
 }
@@ -600,17 +606,11 @@ function render(focusAction, focusCourse) {
   renderProgress(view);
   renderMilestones(view);
   renderScenario(view);
-  const terms = $("term");
-  terms.replaceChildren();
+
   const invalid = [...context.invalidByTerm].map(([name,codes]) => name + " · " + codes.join(", "));
   $("blocked-plans").hidden = !invalid.length;
   $("blocked-plans").textContent = invalid.length ? t("下列计划已失效，未计预计学分。请补足条件或移除：{0}", invalid.join(" / ")) : "";
-  for (const termName of mode === "demo" ? Object.keys(p.terms) : wf.terms(p.terms)) {
-    const option = html("option", "", wf.label(termName));
-    option.value = termName;
-    terms.append(option);
-  }
-  terms.value = p.current;
+  updateTerms();
 
   const filter = $("search").value.trim().toUpperCase();
   const localGroups = projected.groups.filter(group => (!group.mode || group.mode === "allocate") &&
@@ -680,7 +680,8 @@ function stashTermForm() {
   programDrafts().set(termFormKey, { ...termFormValues(), guestSections });
 }
 
-function updateCourseCalendar() {
+function updateCourseCalendar(refresh = false) {
+  const request = ++courseLinkToken;
   const name = $("edit-term").value;
   const year = state.academicYear(name);
   const calendars = {
@@ -692,6 +693,12 @@ function updateCourseCalendar() {
   const source = activeProgram.type === "graduate" ? (year === "2026-2027"
     ? "https://academiccalendars.romcmaster.ca/index.php?catoid=64" : "https://gs.mcmaster.ca/programs/") : calendars[year];
   calendar.href = source || "https://registrar.mcmaster.ca/undergraduate-calendar-overview/";
+  if (year && page === "courses" && !source && mode !== "demo" && activeProgram.type !== "graduate") {
+    plannerCalendar.directory(year,"undergraduate",{refresh}).then(result => {
+      const target = wf.officialLink(result.pdfSource || result.source);
+      if (request === courseLinkToken && result.status === "ok" && target) calendar.href = target;
+    }).catch(()=>{});
+  }
   calendar.textContent = year ? t("查阅 {0} 学年的课程条件 ↗", year.replace("-", "–")) : t("查阅学校的课程校历 ↗");
 }
 
@@ -782,7 +789,8 @@ $("profile-form").addEventListener("submit", event => {
     lookupToken++;
     $("calendar-feedback").textContent = "";
     $("rule-preview").hidden = true;
-    $("entry-year").value = (state.cohortYear(next) || personal.cohort || "").slice(0,4);
+    $("entry-year").value = (state.cohortYear(next) || personal.cohort || $("entry-year").value).slice(0,4);
+    showLookupSource(null);
     refreshDirectory();
     const profileChanged = next !== mode;
     if (profileChanged) stashTermForm();
@@ -790,6 +798,7 @@ $("profile-form").addEventListener("submit", event => {
     feedback("profile-feedback", save() ? "毕业规则与进度已保存。" : "毕业规则已应用于当前窗口。");
     if (profileChanged) loadForms();
     render();
+    if (mode !== "demo") lookupRules(false);
   } catch (error) {
     feedback("profile-feedback", error.message, true);
   }
@@ -810,7 +819,7 @@ $("cancel-term").addEventListener("click", () => {
   feedback("term-feedback", "");
   $("new-term").focus();
 });
-$("edit-term").addEventListener("input", updateCourseCalendar);
+$("edit-term").addEventListener("input", () => updateCourseCalendar());
 $("term-form").addEventListener("submit", event => {
   event.preventDefault();
   try {
@@ -829,7 +838,10 @@ $("term-form").addEventListener("submit", event => {
     const importedSections = e.schedule(sections);
     const oldRows = state.datedSectionsOutsideAcademicYear(name, importedSections);
     if (oldRows.length) throw new Error(t("这些班次的日期完全落在该学年之外，请核对学期：{0}。", oldRows.join(", ")));
-    const unusual = state.datedSectionsOutsideTerm(name, importedSections);
+    const official = syncInfo.dates?.terms.find(row=>row.term===name);
+    const unusual = official ? [...importedSections].filter(([,rows]) => rows.some(({dates})=>
+      dates && (dates[1]<official.start || dates[0]>official.end))).map(([code])=>code)
+      : state.datedSectionsOutsideTerm(name, importedSections);
     if (unusual.length && !confirm(t("这些班次日期与所选学期不符：{0}。确认是特殊学期并继续吗？",unusual.join(", ")))) return;
     e.courseRules(rules);
     const prior = Object.hasOwn(personal.terms, name) ? personal.terms[name] : state.emptyTerm();
@@ -854,6 +866,7 @@ $("term").addEventListener("change", () => {
   profile().current = name;
   if (mode !== "demo") save();
   loadTermForm();
+  previewGuest();
   feedback("term-feedback", "");
   render();
 });
@@ -869,6 +882,7 @@ function showPage(next) {
   }
   $("program-page").hidden = page !== "program";
   $("courses-page").hidden = page !== "courses";
+  if (page === "courses") { updateCourseCalendar(); previewGuest(); }
 }
 
 for (const button of document.querySelectorAll("[data-page]")) {
@@ -928,6 +942,7 @@ function suggestPrograms() {
   if (query) {
     lookupToken++;
     $("rule-preview").hidden = true;
+    showLookupSource(null);
     $("calendar-feedback").textContent = "";
   }
   results.replaceChildren();
@@ -936,7 +951,7 @@ function suggestPrograms() {
   const combined = new Map([...program.programs, ...customPrograms].map(x => [x.id,x]));
   for (const item of directory) combined.set(item.id, {...combined.get(item.id), ...item});
   const matches = program.searchPrograms(input, [...combined.values()]);
-  const exact = new Set(directory.map(x => x.id));
+  const exact = new Set(directory.filter(x=>!x.referenceOnly).map(x => x.id));
   if (directory.length) matches.sort((a,b) => Number(exact.has(b.id) || b.type === "graduate") - Number(exact.has(a.id) || a.type === "graduate"));
   if (!matches.length) {
     results.append(html("p", "empty", t("未找到匹配专业。")));
@@ -970,6 +985,42 @@ $("program-search").addEventListener("keydown", event => {
   if (event.key === "Escape") $("program-results").hidden = true;
 });
 
+// activeTab is granted by the student's toolbar click. Only inspect a public
+// guest legend and keep the preview separate from all saved or draft sections.
+async function guestLegend() {
+  const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!active?.id || !active.url) return null;
+  const address = new URL(active.url);
+  if (address.origin !== "https://mytimetable.mcmaster.ca" || address.pathname !== "/criteria.jsp") return null;
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: { tabId: active.id }, func: readDisplayedGuestSchedule
+  });
+  return result;
+}
+async function previewGuest() {
+  const token = ++guestPreviewToken;
+  const box = $("guest-preview");
+  box.hidden = true;
+  box.replaceChildren();
+  if (page !== "courses" || !activeProgram.id || mode === "demo" || $("read-guest").hidden) return;
+  try {
+    const result = await guestLegend();
+    const term = state.normalizeTerm(result?.term);
+    if (token !== guestPreviewToken || !term || !result?.rows?.length || page !== "courses") return;
+    const codes = result.rows.map(line => line.split("|")[0].trim());
+    const review = html("button","secondary",t("核对访客课表"));
+    review.type = "button";
+    review.addEventListener("click",()=>{
+      $("term-settings").open = true;
+      $("read-guest").click();
+      $("section-data").focus();
+    });
+    box.append(html("strong","",t("访客课表 · {0} · {1} 组班次",term,codes.length)),
+      html("p","",codes.join(", ")),html("p","",t("核对后保存，才会更新计划。")),review);
+    box.hidden = false;
+  } catch { /* No guest access on this tab. Manual import is still available. */ }
+}
+
 if (globalThis.chrome?.scripting && globalThis.chrome?.tabs) {
   const reader = $("read-guest");
   reader.hidden = false;
@@ -986,16 +1037,7 @@ if (globalThis.chrome?.scripting && globalThis.chrome?.tabs) {
       before === JSON.stringify(termFormValues());
     reader.disabled = true;
     try {
-      const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!active?.id || !active.url) throw new Error("No authorized tab");
-      const address = new URL(active.url);
-      if (address.origin !== "https://mytimetable.mcmaster.ca" || address.pathname !== "/criteria.jsp") {
-        throw new Error("Not a public timetable tab");
-      }
-      const [{ result }] = await chrome.scripting.executeScript({
-        target: { tabId: active.id },
-        func: readDisplayedGuestSchedule,
-      });
+      const result = await guestLegend();
       if (!sameEditor()) return;
       const name = state.normalizeTerm(result?.term);
       const skipped = result?.skipped ? " " + t("跳过了 {0} 门缺少可核对班次的课程。", result.skipped) : "";
@@ -1051,8 +1093,9 @@ $("locale").addEventListener("change", () => {
   save();
   if (!$("program-results").hidden) suggestPrograms();
   selectedProgram();
-  if (!$("rule-preview").hidden || $("calendar-feedback").textContent) lookupRules();
+  if (!$("rule-preview").hidden || $("calendar-feedback").textContent || !$("rule-source").hidden) lookupRules(false);
   updateCourseCalendar();
+  previewGuest();
   render();
 });
 
@@ -1066,19 +1109,128 @@ loadForms();
 initSetup();
 render();
 
-function refreshDirectory() {
+function refreshDirectory(force = false) {
   const year = $("entry-year").value;
   const token = ++directoryToken;
   directoryYear = year ? year + "–" + (Number(year)+1) : "";
-  directory = year ? plannerCalendar.local(year,"undergraduate")?.programs || [] : [];
+  directory = year ? plannerCalendar.local(year,"undergraduate").programs : [];
   selectedProgram();
   if (!$("program-results").hidden) suggestPrograms();
   if (!year) return;
-  plannerCalendar.directory(year).then(result => {
-    if (token !== directoryToken || !result.programs?.length) return;
-    directory = result.programs;
-    if (!$("program-results").hidden) suggestPrograms();
-  }).catch(() => {}); // The dated local directory stays usable if the online directory is offline.
+  for (const type of ["undergraduate","graduate"]) {
+    plannerCalendar.directory(year,type,{refresh:force}).then(async result => {
+      if (token!==directoryToken || result.status!=="ok") return;
+      let entries=result.programs || [];
+      if (!entries.length && result.pdfSource && type==="undergraduate") {
+        entries=await onlineCalendarPDF.namesFromPDF(result.year,type,result.pdfSource);
+      }
+      if(token!==directoryToken || !entries.length)return;
+      directory=directory.filter(p=>p.type!==type).concat(entries);
+      if(!$("program-results").hidden)suggestPrograms();
+    }).catch(()=>{}); // Keep usable local hints when the official directory is unavailable.
+  }
+}
+
+function renderDates() {
+  const dates = syncInfo.dates;
+  const state = !dates ? t("正在同步公开学期日期…") : dates.status==="ok"
+    ? t("已同步 {0} 个学期 · {1}",dates.terms.length,
+      new Date(dates.checkedAt).toLocaleTimeString(language,{hour:"2-digit",minute:"2-digit"}))
+    : t("学期日期暂不可用，使用本机规划");
+  for (const id of ["sync-summary","guide-sync"]) $(id).textContent=state;
+  $("guide-refresh").disabled = !dates;
+  const panel=$("official-dates");
+  const info=dates?.terms.find(r=>r.term===profile().current);
+  panel.replaceChildren();
+  panel.classList.toggle("fallback",!info);
+  if(info){
+    panel.append(html("strong","",t("学校授课日期 {0} 至 {1}",info.start,info.end)));
+    if(info.deadline)panel.append(html("p","",t("一般加退课截止日 {0}",info.deadline)));
+    if(info.timetable)panel.append(html("p","",t("课表公布日 {0}",info.timetable)));
+    panel.append(html("p","",t("个别课程和学院可能例外，请核对班次。")));
+  }else{
+    panel.append(html("p","",t("该学期暂无已核实的上课日期。菜单列出的是规划学期。")));
+  }
+  panel.append(sourceLink("学校日期与截止日 ↗",plannerTermOnline.source));
+}
+
+async function syncDates(force = false) {
+  const n=++syncInfo.request;
+  if(force) {syncInfo.dates=null;renderDates();}
+  const dates=await plannerTermOnline.refresh({force});
+  if(n!==syncInfo.request)return;
+  syncInfo.dates=dates;
+  updateTerms();
+}
+
+function updateTerms() {
+  const p=profile(), terms=$("term");
+  const official=new Map((syncInfo.dates?.terms || []).map(item=>[item.term,item]));
+  const names=mode==="demo" ? Object.keys(p.terms) :
+    wf.terms({...p.terms,...Object.fromEntries(official)});
+  terms.replaceChildren();
+  for (const termName of names) {
+    const info=official.get(termName);
+    let label=termName;
+    if(info) label+=" · "+info.start.slice(5)+" – "+info.end.slice(5);
+    terms.append(new Option(label,termName));
+  }
+  terms.value=p.current;
+  renderDates();
+}
+
+function showLookupSource(result) {
+  const panel=$("rule-source");
+  panel.replaceChildren();
+  panel.hidden=!result;
+  if(!result)return;
+  const text=result.changed ? "校历内容发生变化，请核对新版本" : result.method==="html" && result.verified ?
+    "已在线读取该学年的专业网页" : result.method==="pdf" && result.verified ?
+      "已在线核对该学年官方 PDF" : result.method==="snapshot" ? "网络查询未完成，使用同年本地索引" :
+      result.referenceOnly ? "仅有当前研究生专业目录，不能确认入系要求" : "未核实相应年份";
+  panel.classList.toggle("fallback",!result.verified || result.changed);
+  panel.append(html("strong","",t(text)));
+  const source=wf.officialLink(result.source);
+  if(source)panel.append(sourceLink("校历 ↗",source));
+  const more=wf.officialLink(result.programSource);
+  if(more && more!==source)panel.append(sourceLink("专业来源 ↗",more));
+  if(result.pending?.length) {
+    const check=html("details"), list=html("ul","pending-items");
+    check.append(html("summary","",t("需核对的提示（{0}）",result.pending.length)),list);
+    for(const issue of result.pending)list.append(html("li","",calendarText(issue)));
+    panel.append(check);
+  }
+  if(result.clauses?.length){
+    const details=html("details");
+    details.append(html("summary","",t("查阅在线提取的专业条文")),html("div","clause-list",result.clauses.join("\n")));
+    panel.append(details);
+  }
+  if(result.changed)panel.append(html("p","sync-note",t("未自动替换原有计划。应用前请对照校历。")));
+}
+
+async function showCourseSource(root,code,term) {
+  if(mode==="demo" || activeProgram.type!=="undergraduate")return;
+  const year=state.academicYear(term);
+  if (!year || typeof plannerCourseOnline==="undefined")return;
+  const panel=html("div","calendar-course");
+  panel.append(html("p","",t("正在查找授课学年的选课条件…")));
+  root.append(panel);
+  try {
+    const directory=await plannerCalendar.directory(year);
+    if(!panel.isConnected || !directory.pdfSource)throw Error("No public PDF");
+    const result=await plannerCourseOnline.lookup({year,type:"undergraduate",source:directory.pdfSource},code);
+    if(!panel.isConnected)return;
+    if(result.status!=="review")throw Error("No verified extract");
+    panel.replaceChildren(html("strong","",t("当期校历条文 · 请核对",year)));
+    for (const [key,title] of [["prerequisites","先修"],["corequisites","同修"],["antirequisites","学分冲突"],["notes","备注"]]) {
+      for(const row of result[key]||[])panel.append(html("p","",t(title)+" · "+row));
+    }
+    const url=wf.officialLink(result.source);
+    if (url)panel.append(sourceLink("校历 ↗",url));
+    panel.append(html("p","",t("这些条文不会自动改写已录入的选课条件。")));
+  }catch{
+    panel.replaceChildren(html("p","",t("未取得该课的正式条文，请在当期校历核对。")));
+  }
 }
 
 function acceptRules(year, archive, result) {
@@ -1108,13 +1260,14 @@ function acceptRules(year, archive, result) {
   feedback("calendar-feedback",archive ? "已应用该学年校历。":"已应用可解析的部分。请继续核对校历原文和备注。");
 }
 
-async function lookupRules(auto = false) {
+async function lookupRules(auto = false, refresh = false) {
   const request = ++lookupToken;
   const item = activeProgram;
   const year = $("entry-year").value;
   const root = $("rule-preview");
   root.replaceChildren();
   root.hidden = true;
+  showLookupSource(null);
   feedback("calendar-feedback","");
   $("apply-calendar").disabled = !item.id || !year;
   $("year-warning").hidden = true;
@@ -1130,7 +1283,17 @@ async function lookupRules(auto = false) {
     option.addEventListener("click",() => { if (request === lookupToken) action(); });
     root.append(option);
   };
-  if (checked) {
+  feedback("calendar-feedback","正在查询所选学年的校历…");
+  let result;
+  try { result = await plannerCalendar.lookup(year,item,{readPdf:onlineCalendarPDF.readPdf,refresh}); }
+  catch { result = {status:"unavailable"}; }
+  if (request !== lookupToken || item !== activeProgram || year !== $("entry-year").value) return;
+  const valid = result.year === year + "-" + (Number(year)+1);
+  showLookupSource(result);
+  if (checked && valid && !result.changed && ["snapshot","pdf"].includes(result.method)) {
+    if (mode===checked.id && !profileDirty) {
+      feedback("calendar-feedback","已应用该学年校历。"); return;
+    }
     if (auto && !profileDirty && !personal.groups && personal.mode === "report") {
       acceptRules(year,checked); return;
     }
@@ -1140,19 +1303,22 @@ async function lookupRules(auto = false) {
     button("确认使用该版本",() => acceptRules(year,checked));
     return;
   }
-  feedback("calendar-feedback","正在查询所选学年的校历…");
-  let result;
-  try { result = await plannerCalendar.lookup(year,item); }
-  catch { result = {status:"unavailable"}; }
-  if (request !== lookupToken || item !== activeProgram || year !== $("entry-year").value) return;
-  const valid = result.year === year + "-" + (Number(year)+1);
-  const error = {unpublished:"未找到该学年已发布的校历。未套用其他年份。",unavailable:"暂时无法读取正式校历。请打开原文或手动录入。",
+  const error = {changed:"校历内容发生变化，请核对新版本",unpublished:"未找到该学年已发布的校历。未套用其他年份。",unavailable:"暂时无法读取正式校历。请打开原文或手动录入。",
     "not-found":"该学年目录没有找到这个专业。请核对名称和学位。",ambiguous:"有多个匹配项，请核对专业方向和学位。"};
   root.hidden = false;
   const address = wf.officialLink(result.source) || (item.type === "graduate" ?
     "https://gs.mcmaster.ca/programs/" : "https://registrar.mcmaster.ca/undergraduate-calendar-overview/");
   root.append(sourceLink("校历 ↗",address));
-  const ready = valid && ["ok","review"].includes(result.status) && !!result.groups?.trim();
+  let ready = valid && ["ok","review"].includes(result.status) && !!result.groups?.trim();
+  if (ready) {
+    try { e.reportGroups(result.groups); } catch { ready=false; }
+  }
+  if (ready && result.verified && !result.changed && !profileDirty && mode==="report" && personal.fullRules &&
+      personal.cohort===result.year && personal.groups===result.groups) {
+    root.hidden=true;
+    feedback("calendar-feedback","现有规则与本次提取结果一致，仍须核对例外。");
+    return;
+  }
   const review = result.offline ? "依据该学年校历的本地索引。仅列可识别部分，须对照原文。" : "仅列可识别部分，须对照原文。";
   feedback("calendar-feedback",ready ? review : error[result.status] || "未取得可自动计算的规则。请核对校历。",!ready);
   if (ready) {
@@ -1162,6 +1328,7 @@ async function lookupRules(auto = false) {
       const line = html("li");
       if (scope === "audit") line.textContent = t("共需 {0} 学分",units);
       else if (scope === "cap") line.textContent = t("一年级最多 {0} 学分",units);
+      else if (/^SUBJECTS:/.test(codes)) line.textContent = t("从 {0} 中修满 {1} 学分",calendarText(row.split("|")[0].trim()),units);
       else if (codes === "UPPER") line.textContent = t("高年级数统课程 · {0} 学分",units);
       else {
         line.append(html("strong","",t(codes.includes(",") ? "从下列课程中修满 {0} 学分" : "必修 · {0} 学分",units)),
@@ -1171,7 +1338,9 @@ async function lookupRules(auto = false) {
     }
     root.append(list);
   }
-  for (const note of result.notes || []) root.append(html("p","",calendarText(note)));
+  for (const note of result.notes || []) {
+    if (!result.pending?.includes(note)) root.append(html("p","",calendarText(note)));
+  }
   if (ready) button("已核对，使用这些要求",() => acceptRules(year,null,result));
   button("手动录入或修改要求",() => {
     if (!profileDirty && mode !== "demo") {
@@ -1192,13 +1361,13 @@ async function lookupRules(auto = false) {
 
 function initSetup() {
   const first = new Date().getFullYear();
-  const current = (state.cohortYear(mode) || personal.cohort || "").slice(0,4);
+  const current = savedLookupYear || (state.cohortYear(mode) || personal.cohort || "").slice(0,4);
   const years = new Set(Array.from({length:15},(_,i)=>String(first+2-i)));
   if (current) years.add(current);
   for (const y of [...years].sort().reverse()) $("entry-year").add(new Option(y+"–"+(Number(y)+1),y));
   $("entry-year").value = current;
-  $("entry-year").addEventListener("change",() => { refreshDirectory(); lookupRules(true); });
-  $("apply-calendar").addEventListener("click",() => lookupRules(true));
+  $("entry-year").addEventListener("change",() => { save(); refreshDirectory(); lookupRules(true); });
+  $("apply-calendar").addEventListener("click",() => lookupRules(true,true));
   $("plan-courses").addEventListener("click",()=>{showPage("courses");$("term").focus();});
   $("profile-form").addEventListener("input",() => { profileDirty = true; });
   $("show-guide").addEventListener("click",() => $("guide").showModal());
@@ -1213,6 +1382,7 @@ function initSetup() {
   let hide = false;
   try { hide = localStorage.getItem(guideKey) === "hide"; } catch { storageAvailable = false; }
   $("dismiss-guide").checked = hide;
+  $("planner-shell").hidden=false;
   if (!hide) $("guide").showModal();
   $("course-file").addEventListener("change",async () => {
     const token=++fileToken;
@@ -1232,5 +1402,16 @@ function initSetup() {
         result.added.length,result.duplicates.length,result.skipped.join(", ")||"–",result.conflicts.join(", ")||"–"));
     } catch (error) { if (token===fileToken) feedback("file-feedback",error.message,true); }
   });
-  if (current) refreshDirectory();
+  $("guide-refresh").addEventListener("click", () => $("sync-now").click());
+  $("sync-now").addEventListener("click", () => {
+    syncDates(true);
+    if (page === "courses") { previewGuest(); updateCourseCalendar(true); }
+    refreshDirectory(true);
+    lookupRules(false,true);
+  });
+  syncDates();
+  if (current) {
+    refreshDirectory();
+    if (mode!=="demo") lookupRules(false);
+  }
 }

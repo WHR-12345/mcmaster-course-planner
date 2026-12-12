@@ -8,7 +8,11 @@ A local browser extension for students planning courses at McMaster. Choose your
 
 In Microsoft Edge, open `edge://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the folder containing `manifest.json`. In a checkout, this is the [extension](extension/) folder. If using a ZIP, extract it first. Open the extension from the toolbar. To update an existing installation, replace the files in the same folder and select **Reload**. [Edge installation guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/getting-started/extension-sideloading)
 
-The first-use guide explains the steps. You can dismiss it for future visits in the same browser profile and reopen it when needed. The interface supports English, Simplified Chinese and French.
+The guide opens automatically with **English** selected for a new user. Pick English, 简体中文 or Français in the guide or in the planner. Both menus share the same saved preference. Select **Don’t show automatically again** to hide the dialog on later visits. Open **Guide** and clear the checkbox to restore it.
+
+**Sync now** is available in both places. Opening the planner checks the Registrar’s dates. Picking a year and program starts the calendar lookup. Reopening the planner checks your previous selection again. No major is preselected for new users. Program names and excerpts retain the official wording.
+
+[English guide](guide-en.png) · [简体中文指南](guide-zh-CN.png) · [Guide en français](guide-fr.png)
 
 ## Choose the year you entered your program
 
@@ -51,17 +55,25 @@ For a report's **outstanding** group, enter its remaining units. For an overall 
 
 ## What the planner can verify
 
-Version 0.5.0 starts without a preset major. Choose an entry year and search for a program. Use **Apply this year’s degree requirements** to retrieve the applicable rules. A reviewed built-in version can load immediately. For a partial extraction, compare the preview with the linked source before accepting it. The year shown above the progress cards is the one currently in use.
+Version 0.6.0 searches public program pages first. If those pages are empty or unavailable, it checks the undergraduate advising PDF for the selected year. It compares the file with the indexed edition using SHA-256. If the file changes, the planner attempts a fresh extraction and asks for review. If the network is unavailable, the panel identifies any same-year local draft. A new year must have a matching published source. The planner never fills a gap with another year's rules.
 
-The extension requests public calendar pages at `academiccalendars.romcmaster.ca` without sign-in cookies. If access fails, it can use a matching local index of undergraduate PDF editions. Each row below counts directory entries for that year. Some include streams or multiple degrees. A draft may contain only a total or a cap.
+Expand **Review these conditions** and the extracted text to compare the draft with the source. The review count groups topics and does not count every exception. Check the active year above the progress cards. Confirm partial rules before using them. **Sync now** leaves your saved plan in place. For graduate programs the directory can identify the degree and program type even if the relevant calendar cannot be verified. These details alone award no credit.
+
+The table covers local undergraduate snapshots. Each row includes program, pathway, gateway and minor titles. A single recognized rule can be just a unit cap. Even an entry with explicit course codes can omit entire branches. See the [index documentation and rebuild steps](tools/README.md).
 
 | Entry calendar | Titles | At least one draft rule | Includes explicit courses |
 | --- | ---: | ---: | ---: |
-| [2024–25](https://registrar.mcmaster.ca/wp-content/uploads/2024/09/UGRD-Calendar-2024-2025-pdf-version-1.pdf) | 288 | 239 | 205 |
-| [2025–26](https://registrar.mcmaster.ca/wp-content/uploads/2025/06/ug-calendar-covers-web.pdf) | 302 | 264 | 238 |
-| [2026–27](https://academiccalendars.romcmaster.ca/mime/media/view/65/14891/ug-book-2026+pdf.pdf) | 302 | 260 | 240 |
+| [2024–25](https://registrar.mcmaster.ca/wp-content/uploads/2024/09/UGRD-Calendar-2024-2025-pdf-version-1.pdf) | 314 | 272 | 241 |
+| [2025–26](https://registrar.mcmaster.ca/wp-content/uploads/2025/06/ug-calendar-covers-web.pdf) | 322 | 283 | 266 |
+| [2026–27](https://academiccalendars.romcmaster.ca/mime/media/view/65/14891/ug-book-2026+pdf.pdf) | 334 | 294 | 280 |
 
-No other year is silently substituted. The three manually reviewed Honours Mathematics and Statistics editions include additional rules. For other programs, check all partial lists, specializations, prerequisites, approvals and non-course milestones. Graduate and unlisted programs may need manual entry. Check new editions and amendments at the [Registrar](https://registrar.mcmaster.ca/undergraduate-calendar-overview/).
+Use the original program notes to check electives, grade requirements, placements, exceptions and milestones. Record a minor's total separately from the degree total. The published PDF is an advising edition. See the [Registrar](https://registrar.mcmaster.ca/undergraduate-calendar-overview/) for updates.
+
+### Public data and permissions
+
+The extension requests public pages at `registrar.mcmaster.ca`, `academiccalendars.romcmaster.ca` and `gs.mcmaster.ca` without sending sign-in cookies. Edge may ask for access to those sites when you update. It processes PDFs on this device using bundled [PDF.js 5.6.205](https://github.com/mozilla/pdf.js) from Mozilla, distributed under the [Apache 2.0 license](extension/vendor/pdfjs/LICENSE). No separate PDF reader is required.
+
+On the authorized public MyTimetable tab, **Courses & schedule** and **Sync now** check for a visible guest Course Legend. Review and save to import that combination. Signed-in pages are excluded. Opening credit options for an undergraduate course looks for requisites in the teaching year's calendar. Those excerpts are for checking the rules you enter. Seats and registration decisions remain in Mosaic.
 
 ### Bring in completed courses
 

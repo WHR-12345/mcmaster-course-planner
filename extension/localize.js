@@ -1,6 +1,41 @@
 "use strict";
 
 const messages = {
+  "从 {0} 中修满 {1} 学分": ["{1} units from {0}","{1} unités parmi {0}"],
+  "核对访客课表": ["Review guest schedule","Vérifier l’horaire public"],
+  "核对后保存，才会更新计划。": ["Review and save to update your plan.","Vérifiez et enregistrez pour actualiser votre plan."],
+  "访客课表 · {0} · {1} 组班次": ["Guest schedule · {0} · {1} section sets","Horaire public · {0} · {1} groupes"],
+  "立即同步": ["Sync now","Synchroniser"],
+  "McMaster · 选课与毕业规划": ["McMaster · Course & degree planner","McMaster · Planification des études"],
+  "自动同步已开启": ["Automatic sync is on","Synchronisation automatique activée"],
+  "打开时同步公开学期日期。选定专业和入系年份后，自动查询对应校历。可用「立即同步」重新检查。": ["Term dates refresh on opening. Choose your program and entry year to check its calendar. Select Sync now to check again.","Les dates sont actualisées à l’ouverture. Choisissez le programme et l’année d’entrée pour consulter l’annuaire. Sélectionnez Synchroniser pour vérifier à nouveau."],
+  "成绩和计划只保存在本机。实时班次须从访客课表导入。此工具不会在 Mosaic 注册课程。": ["Records and plans stay on this device. Import sections from the guest timetable. This tool cannot enrol you in Mosaic.","Les dossiers et plans restent sur cet appareil. Importez les groupes de l’horaire public. Cet outil ne vous inscrit pas dans Mosaic."],
+  "正在同步公开学期日期…": ["Checking public term dates…","Vérification des dates de session…"],
+  "已同步 {0} 个学期 · {1}": ["{0} terms synced · {1}","{0} sessions synchronisées · {1}"],
+  "学期日期暂不可用，使用本机规划": ["Dates unavailable · Local planning","Dates indisponibles · Planification locale"],
+  "学校授课日期 {0} 至 {1}": ["Classes from {0} to {1}","Cours du {0} au {1}"],
+  "一般加退课截止日 {0}": ["General add/drop deadline · {0}","Limite générale d’ajout ou d’abandon · {0}"],
+  "课表公布日 {0}": ["Timetable published · {0}","Publication de l’horaire · {0}"],
+  "个别课程和学院可能例外，请核对班次。": ["Check your sections for program or faculty exceptions.","Vérifiez les dates propres à votre programme ou faculté."],
+  "该学期暂无已核实的上课日期。菜单列出的是规划学期。": ["No verified dates for this term. The menu lists planning periods.","Dates de cette session non confirmées. Le menu présente les périodes de planification."],
+  "学校日期与截止日 ↗": ["Official dates and deadlines ↗","Dates et échéances officielles ↗"],
+  "校历内容发生变化，请核对新版本": ["The calendar file changed. Review the new edition.","Le fichier a changé. Vérifiez la nouvelle version."],
+  "已在线读取该学年的专业网页": ["Program page checked online for this year","Page du programme vérifiée en ligne pour cette année"],
+  "已在线核对该学年官方 PDF": ["Official PDF checked online for this year","PDF officiel vérifié en ligne pour cette année"],
+  "网络查询未完成，使用同年本地索引": ["Online check unavailable · Local index for the same year","Vérification indisponible · Index local de la même année"],
+  "仅有当前研究生专业目录，不能确认入系要求": ["Current graduate directory only. Entry rules are unverified.","Répertoire actuel des cycles supérieurs. Exigences non confirmées pour cette année."],
+  "未核实相应年份": ["Calendar year unverified","Année non confirmée"],
+  "需核对的提示（{0}）": ["Review notes ({0})","Points à vérifier ({0})"],
+  "查阅在线提取的专业条文": ["Read the program text extracted online","Lire les dispositions extraites en ligne"],
+  "未自动替换原有计划。应用前请对照校历。": ["Your plan is unchanged. Compare the calendar before applying changes.","Votre plan est conservé. Comparez l’annuaire avant de modifier les règles."],
+  "正在查找授课学年的选课条件…": ["Checking requirements for the teaching year…","Recherche des conditions de l’année du cours…"],
+  "当期校历条文 · 请核对": ["Course calendar excerpt · Check against the source","Extrait de l’annuaire · Vérifiez la source"],
+  "先修": ["Prerequisite","Préalable"],
+  "同修": ["Corequisite","Cours concomitant"],
+  "备注": ["Notes","Remarques"],
+  "这些条文不会自动改写已录入的选课条件。": ["These excerpts do not replace the rules you entered.","Ces extraits ne remplacent pas les conditions saisies."],
+  "未取得该课的正式条文，请在当期校历核对。": ["No verified course excerpt. Check the calendar for the teaching year.","Extrait non confirmé. Consultez l’annuaire de l’année du cours."],
+  "现有规则与本次提取结果一致，仍须核对例外。": ["Saved rules match this extraction. Check exceptions separately.","Les règles correspondent à cet extrait. Vérifiez les exceptions."],
   "这些班次日期与所选学期不符：{0}。确认是特殊学期并继续吗？":["Dates outside the selected term for {0}. Confirm a special session and continue?","Dates hors session pour {0}. Confirmer une session spéciale et continuer ?"],
   "已应用 {0}，与正在查询的年份不同。": ["The saved rules are for {0}, a different year.","Les règles enregistrées concernent une autre année, {0}."],
   "预计计入 {0} 学分": ["{0} units projected","{0} unités prévues"],
@@ -473,11 +508,32 @@ Object.assign(messages, {
   "比较可计入同一要求的其他课程": ["Compare courses for the same requirement", "Comparer les cours pour la même exigence"],
   "关闭": ["Close", "Fermer"],
   "可以直接在本机规划。个人审核报告与正式注册请在 Mosaic 中查阅和办理。": ["Plan locally. Use Mosaic to view your official Advisement Report or register for courses.", "Planifiez sur cet appareil. Utilisez Mosaic pour consulter votre rapport officiel ou vous inscrire aux cours."],
-  "该版 Core 清单写作 STATS 3J03，课程目录写作 STATS 3U03。请向系里核对 Core 归属。": ["The Core list prints STATS 3J03 and the course catalogue lists STATS 3U03. Check the Core allocation with the department.", "La liste du tronc commun indique STATS 3J03 et le catalogue indique STATS 3U03. Confirmez l’attribution auprès du département."],
 });
 
 const importedLabels = new Map([["Level I maximum · {0} units","一年级最多 {0} 学分"],["Upper-level mathematics and statistics · {0} units","高年级数统课程 · {0} 学分"],["Partial extraction only. Check program notes, admission year, alternatives, electives, milestones and exceptions in the linked calendar.","只列出部分规则。请核对原文中的专业备注、适用年份、替代课、选修要求、毕业事项和例外。"],["Admission · Calculus I","录取要求 · 微积分 I"],["Admission · Calculus II (C+)","录取要求 · 微积分 II（C+）"],["Admission · Linear algebra","录取要求 · 线性代数"],["Degree total","学位总学分"],["Level I limit","一年级学分上限"],["Upper-level Mathematics or Statistics","高年级数学或统计课程"],["Check Level I completion (30 units), admission GPA of at least 5.0 and a grade of C+ or better in the second calculus course. Course codes alone do not verify grades.","核对一年级 30 学分、录取 GPA 至少 5.0、第二门微积分至少 C+。仅凭课号不能核实成绩。"],["Levels II–IV require 90 units, including 39–45 elective units. Check the elective balance against your Level I record for MATH 1C03 and scientific computing.","二至四年级共需 90 学分，其中选修 39–45 学分。请根据一年级的 MATH 1C03 和科学计算记录核实选修余额。"],["Within the upper-level group include a course from the Scientific Communication list. Verify this separately.","高年级要求中须包含科学沟通课程，请另行核对。"]]);
 function calendarText(text) {
+  if (uiLanguage === "en") return t(importedLabels.get(text) || text);
+  const zh = uiLanguage === "zh-CN";
+  const term = value => ({
+    admission:["录取条件","admission"], conditions:["附加条件","conditions"], electives:["选修课","cours au choix"],
+    grades:["成绩要求","notes"], milestones:["毕业事项","étapes"], pathway:["专业分流","cheminement"],
+    lists:["指定清单","listes"], placements:["实习","stages"], cohort:["适用年份","cohorte"], manual:["需单独核对","vérification manuelle"],
+    "Course-based":["授课型","avec cours"], Thesis:["论文型","avec mémoire ou thèse"]
+  })[value]?.[zh?0:1] || value;
+  const prefix = [
+    ["Minor units to verify separately: ","辅修学分（单独核对）","Unités de la mineure à vérifier séparément"],
+    ["Unparsed unit blocks: ","未解析的学分要求","Blocs d’unités à vérifier"],
+    ["Review: ","请核对","À vérifier"], ["Zero-unit courses: ","零学分课程","Cours sans unités"],
+    ["Program type (current directory): ","培养类型（当前目录）","Type de programme (répertoire actuel)"]
+  ].find(([key]) => text.startsWith(key));
+  if (prefix) return prefix[zh?1:2]+" · "+text.slice(prefix[0].length).split(", ").map(term).join(zh?"、":", ");
+  if (text === "The current School of Graduate Studies program directory does not verify your cohort requirements.")
+    return t("仅有当前研究生专业目录，不能确认入系要求");
+  const levels = text.match(/^([A-Z]+) levels (\d)–(\d)$/);
+  if (levels) return levels[1]+(zh?" 第 "+levels[2]+" 至 "+levels[3]+" 级课程":" des niveaux "+levels[2]+" à "+levels[3]);
+  if (/^One of · /.test(text)) return text.replace("One of",zh?"任选一门":"Un cours parmi");
+  if (/^\d+ of \d+ · /.test(text)) return text.replace(/^(\d+) of (\d+)/,zh?"$2 选 $1":"$1 sur $2");
+  if (/^\d+ units · /.test(text)) return text.replace("units",zh?"学分":"unités");
   return t(importedLabels.get(text) || text);
 }
 
@@ -489,7 +545,7 @@ function t(key, ...values) {
       other:"其他", pending:"待完成", planned:"计划中", completed:"已完成", approved:"校方已认定" };
     if (Object.hasOwn(zh, key)) return zh[key];
   }
-  const translated = messages[key]?.[uiLanguage === "fr" ? 1 : 0];
+  const translated = (Object.hasOwn(messages,key) ? messages[key] : null)?.[uiLanguage === "fr" ? 1 : 0];
   const text = uiLanguage === "zh-CN" || !translated ? key : translated;
   return text.replace(/\{(\d+)\}/g, (placeholder, index) => values[index] ?? placeholder);
 }
@@ -512,6 +568,7 @@ function setInterfaceLanguage(language) {
   }
   document.documentElement.lang = uiLanguage;
   document.title = "McMaster · " + t("选课助手");
+  globalThis.chrome?.action?.setTitle({title:document.title}).catch(()=>{});
   for (const [node, key] of phrases) node.textContent = t(key);
   for (const [element, attr, key] of attributes) element.setAttribute(attr, t(key));
   document.getElementById("report-groups").placeholder = "Core | Core | 6 | EXAMPLE 3A03, EXAMPLE 3B03\nOne of | Required | 3 | EXAMPLE 2A03, EXAMPLE 2B03";

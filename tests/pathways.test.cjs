@@ -11,7 +11,7 @@ const state = require("../extension/planner-state.js");
 const source = name => readFileSync(join(__dirname, "../extension", name), "utf8");
 const program = runInNewContext(`${source("catalog.js")}\n${source("program.js")}\nmathStatsProgram;`);
 
-test("both confirmed calendar editions allow either optional project to supply six of fifteen upper-year units", () => {
+test("all confirmed calendar editions allow either optional project to supply six of fifteen upper-year units", () => {
   for (const archive of program.archives.values()) {
     const units = program.archiveUnits(archive);
     for (const course of ["STATS 4T06", "MATH 4P06"]) {
@@ -26,13 +26,13 @@ test("both confirmed calendar editions allow either optional project to supply s
   }
 });
 
-test("the 2025 calendar’s inconsistent stochastic-processes codes are flagged without inventing Core equivalence", () => {
-  const archive = program.archives.get("2025-26");
-  const core = archive.groups.find(group => group.id === "core");
-  assert.ok(archive.notes.some(note => note.course === "STATS 3U03" && note.text.includes("STATS 3J03")));
-  assert.ok(!engine.matches(core, "STATS 3U03"));
-  assert.ok(!engine.matches(core, "STATS 3J03"));
-  assert.ok(engine.matches(program.archive.groups.find(group => group.id === "core"), "STATS 3U03"));
+test("the 2024, 2025 and 2026 Core lists use STATS 3U03 for stochastic processes", () => {
+  for (const archive of program.archives.values()) {
+    const core = archive.groups.find(group => group.id === "core");
+    assert.ok(engine.matches(core, "STATS 3U03"));
+    assert.ok(!engine.matches(core, "STATS 3J03"));
+    assert.ok(!archive.notes.some(note => note.text.includes("STATS 3J03")));
+  }
 });
 
 test("research options reject mutual credit conflicts and already enrolled alternative projects", () => {

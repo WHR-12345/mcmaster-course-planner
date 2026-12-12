@@ -5,8 +5,10 @@ const { readdirSync, readFileSync } = require("node:fs");
 const { join, extname } = require("node:path");
 
 const directory = join(__dirname, "../extension");
-const mime = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript" };
+const mime = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript" };
 const assets = new Set(readdirSync(directory).filter(file => mime[extname(file)]));
+assets.add("vendor/pdfjs/pdf.min.mjs");
+assets.add("vendor/pdfjs/pdf.worker.min.mjs");
 const port = Number(process.argv[2] || 41830);
 
 createServer((request, response) => {

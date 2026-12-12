@@ -12,8 +12,20 @@ test("clean profile, yearly lookup, progress and downstream revalidation",async 
     const page=await browser.newPage({viewport:{width:390,height:830}});
     page.setDefaultTimeout(3200);
     const errors=[];
+    // Simulate only the extension's active-tab response. The guest reader's
+    // signed-in guard and time parsing are covered by timetable-regressions.
+    await page.addInitScript(()=>{
+      const mock = {url:"https://example.org/",reads:0};
+      window.guestTest = mock;
+      window.chrome ??= {};
+      window.chrome.tabs = {query:async()=>[{id:5,url:mock.url}]};
+      window.chrome.scripting = {executeScript:async()=>{
+        mock.reads++;
+        return [{result:{term:"Fall 2026", rows:["MATH 2X03 | C01 | Mon 09:00-09:50 | open"]}}];
+      }};
+    });
     page.on("pageerror",err=>{errors.push(err.message); console.error(err.message);});
-    await page.route("https://academiccalendars.romcmaster.ca/**",request=>request.abort());
+    await page.route("https://**/*",request=>request.abort());
     await page.goto(pathToFileURL(join(__dirname,"../extension/planner.html")).href);
     const el=selector=>page.locator(selector);
     const click=id=>el(id).click();
@@ -22,9 +34,17 @@ test("clean profile, yearly lookup, progress and downstream revalidation",async 
     const checkSize=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     await el("#guide[open]").waitFor();
     assert.equal(await el("#locale").inputValue(),"en");
+    assert.equal(await el("#guide-language").inputValue(),"en");
+    assert.match(await el("#guide-title").innerText(),/Plan in three steps/);
+    assert.match(await el("#guide .sync-guide").innerText(),/Automatic sync is on/);
+    assert.equal(await el("#guide-refresh").innerText(),"Sync now");
+    await click("#guide-refresh");
+    await page.waitForFunction(()=>document.querySelector("#guide-sync").textContent.includes("unavailable"));
     await set("#guide-language","zh-CN");
+    assert.equal(await el("#sync-now").innerText(),"立即同步");
+    assert.equal(await el("#guide-refresh").innerText(),"立即同步");
     await el("#dismiss-guide").check();
-    await click("#guide button");
+    await click("#guide button[type=submit]");
     await page.waitForFunction(()=>localStorage.getItem("mcmaster-planner-guide-v1")==="hide");
     await page.reload();
     assert.equal(await el("#guide").isVisible(),false);
@@ -62,6 +82,16 @@ test("clean profile, yearly lookup, progress and downstream revalidation",async 
       await click("#credit-dialog-actions button.primary");
     };
     await click("#plan-courses");
+    assert.equal(await page.evaluate(()=>window.guestTest.reads),0);
+    await page.evaluate(()=>{window.guestTest.url="https://mytimetable.mcmaster.ca/criteria.jsp";});
+    await click("#sync-now");
+    await el("#guest-preview button").waitFor();
+    assert.match(await el("#guest-preview").innerText(),/MATH 2X03/);
+    assert.equal(await el("#section-data").inputValue(),"");
+    await click("#guest-preview button");
+    await page.waitForFunction(()=>document.querySelector("#section-data").value.includes("2X03"));
+    assert.equal(await page.evaluate(()=>window.guestTest.reads),2);
+    await page.evaluate(()=>{window.guestTest.url="https://example.org/";});
     await term("Fall 2026","MATH 2X03 | C01+T01 | Mon 09:00-09:50; Fri 10:30-11:20 | open\nMATH 2C03 | C01+L01 | Mon 13:00-13:50; Fri 10:40-12:00 | open","MATH 2X03 |\nMATH 2C03 |");
     assert.equal(await status("MATH 2X03"),"eligible");
     await add("MATH 2X03");
@@ -87,6 +117,10 @@ test("clean profile, yearly lookup, progress and downstream revalidation",async 
     assert.doesNotMatch(await el("#header-program").innerText(),/Mathematics/);
     assert.equal(await el("#completed").inputValue(),"");
     assert.ok(await el("#rule-preview li").count()>0);
+    await page.reload();
+    await el("#rule-preview button").first().waitFor();
+    assert.equal(await el("#entry-year").inputValue(),"2026");
+    assert.match(await el("#program-selected").innerText(),/Chemistry/);
     await click("#rule-preview button:first-of-type");
     await el("#progress article").first().waitFor();
     await page.reload();
@@ -95,9 +129,21 @@ test("clean profile, yearly lookup, progress and downstream revalidation",async 
     await el("#rule-preview button").first().waitFor();
     assert.equal(await el("#rule-preview li").count(),0);
     assert.doesNotMatch(await el("#degree-scope").innerText(),/2027–2028/);
+    await page.reload();
+    assert.equal(await el("#entry-year").inputValue(),"2027");
+    assert.match(await el("#degree-scope").innerText(),/2026–2027/);
+    assert.equal(await el("#year-warning").isVisible(),true);
     await set("#locale","fr");
     await click("#show-guide");
     assert.match(await el("#guide-title").innerText(),/Planifier/);
+    assert.equal(await el("#guide-refresh").innerText(),"Synchroniser");
+    await el("#dismiss-guide").uncheck();
+    await click("#guide button[type=submit]");
+    await page.waitForFunction(()=>localStorage.getItem("mcmaster-planner-guide-v1")==="show");
+    await page.reload();
+    await el("#guide[open]").waitFor();
+    assert.equal(await el("#guide-language").inputValue(),"fr");
+    await checkSize();
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 });

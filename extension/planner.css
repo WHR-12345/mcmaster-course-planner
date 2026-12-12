@@ -168,3 +168,37 @@ button:disabled { opacity:.58;cursor:default; }
  .course-control select { order: -1; flex-basis: 100%; width: 100%; }
  .course-control { gap: 7px; }
 }
+
+.sync-bar { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:0 0 15px; }
+.sync-bar span { flex:1 0 170px; color:var(--muted); font-size:12px; line-height:1.4; }
+.sync-bar #sync-now { background:var(--green); color:white; border-color:var(--green); }
+#guide .eyebrow { font-size:11px; color:var(--green); letter-spacing:.05em; text-transform:uppercase; font-weight:700; margin-bottom:3px; }
+#guide h2 { font-size:23px; }
+#guide label[for="guide-language"] { font-size:12px; margin-bottom:-7px; font-weight:600; }
+#guest-preview { margin:10px 0; overflow-wrap:anywhere; }
+#guest-preview button { margin-top:6px; }
+#guide .sync-guide, #official-dates, #guest-preview { background:var(--green-bg); border-radius:10px; padding:10px 12px; }
+#guide .sync-guide strong, #guide .sync-guide p { color:var(--green); }
+#guide .sync-guide p { line-height:1.42; font-size:12.5px; }
+#guide #guide-sync { font-weight:600; flex:1 1 120px; }
+#guide .guide-status { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:7px; }
+#guide #guide-refresh { padding:4px 9px; min-height:30px; color:var(--green); font-size:12px; border-color:currentColor; }
+#guide ol { font-size:13px; }
+#guide form { gap:10px; }
+#guide button { min-height:38px; }
+#guide select { width:100%; min-width:0; }
+#guide { max-height:94dvh; padding:18px 20px; }
+#rule-source { background:var(--green-bg); border-radius:9px; padding:10px; color:var(--green); font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
+#rule-source.fallback,#official-dates.fallback { color:var(--gold); background:var(--gold-bg); }
+#rule-source details, #credit-dialog details { margin-top:8px; }
+#rule-source summary,#credit-dialog summary { cursor:pointer; font-weight:600; }
+#rule-source .clause-list { overflow-y:auto; max-height:43dvh; padding:7px; color:var(--ink); background:white; border-radius:6px; margin-top:6px; white-space:pre-line; }
+#rule-source a,#official-dates a { display:inline-block; margin:3px 0 0; }
+#rule-source strong { display:block; }
+#rule-source .sync-note { margin-top:5px; }
+#rule-source ul { padding-left:20px; }
+#rule-source .pending-items { max-height:225px; overflow:auto; }
+#official-dates { line-height:1.5; }
+#official-dates strong { display:block; }
+#credit-dialog .calendar-course { padding:8px; background:#f3f6fa; border-radius:8px; overflow-wrap:anywhere; }
+@media (max-height:690px) { #guide { padding:12px 16px; } #guide form { gap:8px; } }

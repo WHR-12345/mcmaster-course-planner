@@ -6,3 +6,5 @@ test-results/
 *.pdf
 *.txt
 .env*
+__pycache__/
+*.pyc

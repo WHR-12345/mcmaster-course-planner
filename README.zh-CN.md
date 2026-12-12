@@ -8,7 +8,11 @@
 
 在 Microsoft Edge 地址栏打开 `edge://extensions`，开启 **开发人员模式**，点 **加载解压缩的扩展**，选中含 `manifest.json` 的文件夹。使用源码时选 [extension](extension/) 文件夹，使用 ZIP 时先解压。点击工具栏的扩展图标打开。升级原有安装时，将文件更新到原目录，再点 **重新加载**。 [Edge 安装说明](https://learn.microsoft.com/zh-cn/microsoft-edge/extensions/getting-started/extension-sideloading)
 
-首次使用指南会说明各步操作。你可以勾选以后不再自动显示，同一浏览器配置会记住选择，需要时可手动重开。界面支持英语、简体中文和法语。
+首次打开会自动弹出使用指南，**默认英语**，不预选专业。指南和主界面都能切换 English、简体中文、Français，浏览器会记住上一次选择。勾选 **以后不再自动显示** 可关闭自动弹窗。点 **使用指南 / Guide** 可随时重开，取消勾选即可恢复自动弹出。
+
+指南和主界面都有 **立即同步 / Sync now**。打开时自动查询注册处的学期日期，选定入系年份和专业后查对应校历。下次打开会再次核对上次的选择。正式专业名和学校条文保留原文。
+
+[英文指南截图](guide-en.png) · [简体中文指南截图](guide-zh-CN.png) · [法语指南截图](guide-fr.png)
 
 ## 选择进入专业的学年
 
@@ -51,17 +55,25 @@
 
 ## 自动查找的范围
 
-0.5.0 版首次打开时不预选专业。选择入系年份和专业后，点 **使用该学年的毕业要求** 可重新查询。已经人工核对的内置版本可直接显示。部分提取的规则须对照原文，确认后才用于进度计算。**进度卡上方显示的是实际生效的校历**。
+0.6.0 版优先读取校方公开专业网页。网页返回空白或无法访问时，尝试改读同学年的本科校历 PDF，用 SHA-256 核对是否与已建立索引的版本相同。若文件有变动，会尝试重新提取并提示复核。断网时明确标出同年本地资料。尚无适用校历时，不会拿其他年份的要求代替。
 
-扩展只向 `academiccalendars.romcmaster.ca` 请求公开校历，不带登录凭据。网页不可用时，按同一年份查找本科校历 PDF 索引。下表按学年分别统计，包含部分专业分流和不同学位。同一专业可能连续多年出现。有些草稿只识别了总学分或上限。
+展开 **需人工核对的条件** 和校方原文，对照提取结果。提示数量按类别汇总，具体例外可能更多。部分规则确认后才参与计算，**进度卡上方显示当前生效的学年**。刷新不会改写已保存的计划。研究生目录可提供具体学位的培养类型。无法核对适用校历的情况下，这些信息仅供参考，不会自动认定学分。
+
+下表统计本地本科校历索引，包含分流、入门大类和辅修等条目。同一个专业会在不同学年重复出现。一项规则可能只是某个学分上限，有明确课号也可能还缺少整条分流的要求。详见[索引说明与重建步骤](tools/README.md)。
 
 | 入系校历 | 目录条目 | 有至少一项草稿规则 | 有具体课程要求 |
 | --- | ---: | ---: | ---: |
-| [2024–25](https://registrar.mcmaster.ca/wp-content/uploads/2024/09/UGRD-Calendar-2024-2025-pdf-version-1.pdf) | 288 | 239 | 205 |
-| [2025–26](https://registrar.mcmaster.ca/wp-content/uploads/2025/06/ug-calendar-covers-web.pdf) | 302 | 264 | 238 |
-| [2026–27](https://academiccalendars.romcmaster.ca/mime/media/view/65/14891/ug-book-2026+pdf.pdf) | 302 | 260 | 240 |
+| [2024–25](https://registrar.mcmaster.ca/wp-content/uploads/2024/09/UGRD-Calendar-2024-2025-pdf-version-1.pdf) | 314 | 272 | 241 |
+| [2025–26](https://registrar.mcmaster.ca/wp-content/uploads/2025/06/ug-calendar-covers-web.pdf) | 322 | 283 | 266 |
+| [2026–27](https://academiccalendars.romcmaster.ca/mime/media/view/65/14891/ug-book-2026+pdf.pdf) | 334 | 294 | 280 |
 
-缺少当年资料时不会自动套用其他年份。荣誉数学与统计有三版另行核对的规则。其他专业的提取结果可能缺少分流条件、先修、审批和非课程事项。研究生及未收录专业可能需要手动录入。新版及修订请查[注册处](https://registrar.mcmaster.ca/undergraduate-calendar-overview/)。
+请对照原文检查选修、成绩、实习、例外及非课程事项。辅修总学分需要单独核对。学校 PDF 是供学业咨询使用的版本，最新修订见[注册处](https://registrar.mcmaster.ca/undergraduate-calendar-overview/)。
+
+### 公开数据与访问范围
+
+扩展访问 `registrar.mcmaster.ca`、`academiccalendars.romcmaster.ca` 和 `gs.mcmaster.ca` 的公开页面，不携带登录凭据。升级时 Edge 可能会要求确认这三个网站的访问权限。PDF 在本机处理，已内置 Mozilla 的 [PDF.js 5.6.205](https://github.com/mozilla/pdf.js)，遵循 [Apache 2.0 许可](extension/vendor/pdfjs/LICENSE)，无需另装阅读器。
+
+在已授权的 MyTimetable 公开访客标签页打开扩展，进入 **课程与排课** 或在该页点 **立即同步**，会尝试预览当前可见的 Course Legend。核对后保存才能导入。已登录的私人课表不在读取范围内。查看本科课程的学分用途时，会尝试读取授课学年的先修、同修和学分冲突原文，供核对已录入的规则。名额和注册结果以 Mosaic 为准。
 
 ### 导入已修课
 
